@@ -29,15 +29,24 @@ services:
     restart: unless-stopped
     ports:
       - "8088:8088"
+    # Overwrite the default container entry command to run our automation script on boot 👇
+    command: ["/bin/sh", "-c", "chmod +x /app/init-superset.sh && /app/init-superset.sh && superset run -p 8088 -h 0.0.0.0 --with-threads"]
     environment:
       - SUPERSET_SECRET_KEY=***REMOVED***
-      # Updated 'db' to 'database' to match your actual Postgres service key name above 👇
       - SQLALCHEMY_DATABASE_URI=postgresql://user:pass@database:5432/iated
+      - HTTP_HEADERS={"X-Frame-Options":"ALLOWALL"}
+      - TALISMAN_CONFIG={"frame_ancestors":"*"}
+      - PUBLIC_ROLE_LIKE=Alpha
+      - SESSION_COOKIE_SAMESITE=None
+      - SESSION_COOKIE_SECURE=False
+      - ENABLE_CORS=True
     depends_on:
       - database
       - redis
     volumes:
       - superset_workspace_config:/app/superset_home
+      # MOUNT THE AUTOMATION SCRIPT INTO THE RUNTIME WINDOW 👇
+      - ./init-superset.sh:/app/init-superset.sh
 
   # 4. FRONTEND APPLICATION DEV RUNTIME
   frontend:
