@@ -1,0 +1,8 @@
+code,value
+1,Native-Born Citizen
+2,Naturalized Citizen
+3,Permanent Resident
+4,Refugee/Asylum Seeker
+5,Undocumented Immigrant
+6,Other
+-99,Unknown

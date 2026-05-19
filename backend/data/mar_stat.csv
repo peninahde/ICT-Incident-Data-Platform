@@ -1,0 +1,8 @@
+code,value
+1,Single
+2,Married
+3,Divorced
+4,Widowed
+5,Cohabitating
+6,Other
+-99,Unknown
