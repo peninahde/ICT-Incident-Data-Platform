@@ -1,0 +1,25 @@
+services:
+  database:
+    image: "postgres:latest"
+    ports:
+      - "5432:5432"
+    env_file:
+      - .env
+    volumes:
+      - ../db-data:/var/lib/postgresql/data
+      - ./iated.sql:/docker-entrypoint-initdb.d/init.sql
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    volumes:
+      - ..:/app
+      # - /app/frontend/
+    environment:
+      - WATCHPACK_POLLING=true
+    # stdin_open: true
+    depends_on:
+      - database
