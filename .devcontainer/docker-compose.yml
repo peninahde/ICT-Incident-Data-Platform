@@ -34,12 +34,13 @@ services:
     environment:
       - SUPERSET_SECRET_KEY=***REMOVED***
       - SQLALCHEMY_DATABASE_URI=postgresql://user:pass@database:5432/iated
-      - HTTP_HEADERS={"X-Frame-Options":"ALLOWALL"}
-      - TALISMAN_CONFIG={"frame_ancestors":"*"}
-      - PUBLIC_ROLE_LIKE=Alpha
-      - SESSION_COOKIE_SAMESITE=None
-      - SESSION_COOKIE_SECURE=False
+      
+      # THE CORRECT UNLOCK MATRIX 👇
       - ENABLE_CORS=True
+      - TALISMAN_ENABLED=False
+      - HTTP_HEADERS={"X-Frame-Options":"ALLOWALL"}
+      - SESSION_COOKIE_SAMESITE=None
+      - PUBLIC_ROLE_LIKE=Alpha
     depends_on:
       - database
       - redis
