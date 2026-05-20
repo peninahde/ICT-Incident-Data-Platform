@@ -13,6 +13,41 @@ const pool = new Pool({
     connectionString: process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/iated"
 });
 
+// Dynamic lookup endpoint to populate search suggestion vectors
+app.get('/api/options/:columnName', async (req, res) => {
+  try {
+    const { columnName } = req.params;
+    
+    // Whitelist allowed columns to prevent raw malicious database injection queries
+    const allowedColumns = [
+      'country', 'region', 'attacktype1', 'attacktype2', 
+      'weaptype1', 'weaptype2', 'targtype1', 'targtype2',
+      'targsubtype1', 'targsubtype2', 'weapsubtype1', 'weapsubtype2'
+    ];
+
+    if (!allowedColumns.includes(columnName)) {
+      return res.status(400).json({ error: "Invalid lookup column request matrix" });
+    }
+
+    // Query distinct values and omit any null/empty rows from cluttering the dropdown
+    const queryText = `
+      SELECT DISTINCT ${columnName} AS value 
+      FROM incidents 
+      WHERE ${columnName} IS NOT NULL AND ${columnName} != ''
+      ORDER BY ${columnName} ASC;
+    `;
+    
+    const result = await pool.query(queryText);
+    
+    // Map the records into clean text-only options arrays
+    const optionsList = result.rows.map(row => row.value);
+    res.json(optionsList);
+  } catch (error) {
+    console.error(`Failed executing dynamic options loop for ${req.params.columnName}:`, error);
+    res.status(500).json({ error: "Internal lookup database engine failure" });
+  }
+});
+
 app.get('/api/incidents', async (req, res) => {
     try {
         const { search } = req.query;
