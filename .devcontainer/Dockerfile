@@ -1,5 +1,6 @@
 FROM node:20-alpine
 
+RUN apk update && apk add --no-cache git
 # Keep working directory at the root
 WORKDIR /app
 

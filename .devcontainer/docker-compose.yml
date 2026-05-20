@@ -9,6 +9,19 @@ services:
       - ../db-data:/var/lib/postgresql/data
       - ./iated.sql:/docker-entrypoint-initdb.d/init.sql
 
+  backend:
+    image: "node:18" 
+    working_dir: /app/backend
+    ports:
+      - "5001:5001"
+    volumes:
+      - ..:/app
+    env_file:
+      - .env
+    command: node index.js
+    depends_on:
+      - database
+  
   frontend:
     build:
       context: .
