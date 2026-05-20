@@ -19,5 +19,5 @@
   },
   // "overrideCommand": true,
   // This enters the frontend folder, creates it if missing, runs Vite, installs, and boots the server
-"postCreateCommand": "su-node -c 'apk update && apk add git' && mkdir -p frontend && cd frontend && if [ ! -f package.json ]; then npx --yes create-vite@latest . --template react --force --no-interactive --no-immediate && npm install; else npm install; fi && npm run dev -- --host"
+  "postCreateCommand": "mkdir -p frontend && cd frontend && if [ ! -f package.json ]; then npx --yes create-vite@latest . --template react --force --no-interactive --no-immediate && npm install; else npm install; fi && npm run dev -- --host"
 }
