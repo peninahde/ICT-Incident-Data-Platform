@@ -1,4 +1,4 @@
-import { fetchFilteredGridData, fetchColumnOptions } from '../utils/api';
+import { fetchFilteredGridData } from '../utils/api';
 import { useState, useMemo } from 'react';
 import { Search, Plus, X, Globe, Calendar, Shield, Users, Target, FileText, CheckCircle, SlidersHorizontal, Edit2, Lock, Check } from 'lucide-react';
 
@@ -16,7 +16,6 @@ export default function DataEntry() {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [filterOptionSearch, setFilterOptionSearch] = useState('');
   const [selectedColumnFilters, setSelectedColumnFilters] = useState({});
-  const [dynamicSuggestions, setDynamicSuggestions] = useState({});
 
   // Focused sub-option tracking state to show suggestion menus
   const [activeSuggestionField, setActiveSuggestionField] = useState(null);
@@ -38,7 +37,7 @@ export default function DataEntry() {
     intern_name: '', review_by: '', soctype1: '', soctype2: '', soctype3: ''
   });
 
-  // 🗺️ TRANSLATION MATRIX: Maps raw database keys to your exact specified labels
+  // 🗺️ TRANSLATION MATRIX: Maps raw database query keys to your exact specified labels
   const columnDisplayNames = useMemo(() => ({
     id: "ID", date: "Date", dayweek: "Day of the week", country: "Country", region: "Region",
     provstate: "Province/State", city: "City", crit1: "Criterion 1", crit2: "Criterion 2",
@@ -55,23 +54,11 @@ export default function DataEntry() {
     soctype1: "Social Media type 1", soctype2: "Social Media type 2", soctype3: "Social Media type 3"
   }), []);
 
-  // 🗂️ COMPLETELY EXPANDED INPUT RENDERING CATEGORIES LIST
+  // 🗂️ INPUT RENDERING BEHAVIOR MAP
   const columnTypes = useMemo(() => ({
     date: "date",
-    crit1: "binary", crit2: "binary", crit3: "binary", success: "binary", 
-    crim: "binary", socmed: "binary", announce: "binary",
-    // All numeric lookup classification fields now use the live server "suggest" panel box:
-    dayweek: "suggest", country: "suggest", region: "suggest",
-    attacktype1: "suggest", attacktype2: "suggest", 
-    targtype1: "suggest", targsubtype1: "suggest", 
-    targtype2: "suggest", targsubtype2: "suggest",
-    weaptype1: "suggest", weapsubtype1: "suggest", 
-    weaptype2: "suggest", weapsubtype2: "suggest",
-    nkill: "numeric", nkillter: "numeric", nwound: "numeric", nwoundter: "numeric",
-    terage: "suggest", tersex: "suggest", countryres: "suggest",
-    ternat: "suggest", ternat2: "suggest", marstat: "suggest", imstat: "suggest",
-    soctype1: "suggest", soctype2: "suggest", soctype3: "suggest"
-    // Everything else (provstate, city, motive, polmov, helper, query, etc.) defaults to free-form text search!
+    success: "binary", crit1: "binary", crit2: "binary", crit3: "binary", 
+    crim: "binary", socmed: "binary", announce: "binary"
   }), []);
 
   // 🔄 EXCLUSION ENGINE
@@ -90,11 +77,23 @@ export default function DataEntry() {
     });
   }, [filterableColumns, filterOptionSearch, columnDisplayNames]);
 
+  // 🔗 SURGICAL UPDATE: Maps frontend keys to match your backend query parameters precisely
+  const mappedFiltersForBackend = useMemo(() => {
+    const mapped = {};
+    Object.keys(selectedColumnFilters).forEach(key => {
+      let backendKey = key;
+      if (key === 'intern_name') backendKey = 'internName';
+      if (key === 'review_by') backendKey = 'reviewBy';
+      mapped[backendKey] = selectedColumnFilters[key];
+    });
+    return mapped;
+  }, [selectedColumnFilters]);
+
   // 🔄 LIVE BACKEND SYNCHRONIZATION HOOK
   useMemo(() => {
     const loadLiveDatabaseRows = async () => {
       setLoading(true);
-      const serverData = await fetchFilteredGridData(searchTerm, selectedColumnFilters);
+      const serverData = await fetchFilteredGridData(searchTerm, mappedFiltersForBackend);
       setRecords(serverData);
       setLoading(false);
     };
@@ -104,43 +103,62 @@ export default function DataEntry() {
     }, 300);
 
     return () => clearTimeout(handler);
-  }, [searchTerm, selectedColumnFilters]);
+  }, [searchTerm, mappedFiltersForBackend]);
+
+  // 🧠 AUTOMATED OPTIONS EXTRACTOR: Dynamically pulls unique dropdown words directly from loaded records
+  const dynamicFieldSuggestions = useMemo(() => {
+    const suggestions = {};
+    
+    // Maps your state keys to match the column aliases returned by your SQL query joins
+    const dbPropMap = {
+      country: 'country_name',
+      region: 'region_name',
+      attacktype1: 'attack_type',
+      weaptype1: 'weapon_type',
+      weapsubtype1: 'weapon_subtype',
+      targtype1: 'target_type',
+      targsubtype1: 'target_subtype',
+      marstat: 'marital_status',
+      imstat: 'immigration_status',
+      tersex: 'terrorist_sex',
+      intern_name: 'intern_name',
+      review_by: 'reviewer_name'
+    };
+
+    filterableColumns.forEach(col => {
+      const prop = dbPropMap[col] || col;
+      const uniqueValues = Array.from(new Set(records.map(r => r[prop]).filter(Boolean))).sort();
+      suggestions[col] = uniqueValues;
+    });
+
+    return suggestions;
+  }, [records, filterableColumns]);
 
   const handleRowClick = (row) => {
-    setCurrentRecordId(row.id);
-    setFormData(row); 
+    setCurrentRecordId(row.incident_id);
+    setFormData({
+      date: row.incident_date || '', dayweek: row.dayweek || '', country: row.country_name || '',
+      region: row.region_name || '', provstate: row.provstate || '', city: row.city || '', 
+      summary: row.summary || '', crit1: row.crit1 === 'Yes' ? 1 : 0, crit2: row.crit2 === 'Yes' ? 1 : 0,
+      crit3: row.crit3 === 'Yes' ? 1 : 0, success: row.success === 'Yes' ? 1 : 0, doubter: row.doubter || '',
+      polmov: row.polmov || '', motive: row.motive || '', attacktype1: row.attack_type || '',
+      attacktype2: row.attacktype2 || '', targtype1: row.target_type || '', targsubtype1: row.target_subtype || '',
+      targtype2: row.targtype2 || '', targsubtype2: row.targsubtype2 || '', weaptype1: row.weapon_type || '',
+      weapsubtype1: row.weapon_subtype || '', weaptype2: row.weaptype2 || '', weapsubtype2: row.weapsubtype2 || '',
+      nkill: row.nkill || 0, nkillter: row.nkillter || 0, nwound: row.nwound || '', nwoundter: row.nwoundter || 0,
+      terage: row.terage || '', tersex: row.terrorist_sex || '', countryres: row.countryres || '',
+      ternat: row.ternat || '', ternat2: row.ternat2 || '', marstat: row.marital_status || '',
+      imstat: row.immigration_status || '', crim: row.crim === 'Yes' ? 1 : 0, socmed: row.socmed === 'Yes' ? 1 : 0,
+      announce: row.announce === 'Yes' ? 1 : 0, socmed_link: row.socmed_link || '',
+      cite1: row.cite1 || '', cite2: row.cite2 || '', cite3: row.cite3 || '', helper: row.helper || '',
+      query: row.query || '', intern_name: row.intern_name || '', review_by: row.reviewer_name || '',
+      soctype1: row.soctype1 || '', soctype2: row.soctype2 || '', soctype3: row.soctype3 || ''
+    });
     setIsEditing(false); 
     setIsModalOpen(true);
   };
 
-  const handleOpenNewEntry = () => {
-    setCurrentRecordId(null);
-    setIsEditing(true); 
-    setIsModalOpen(true);
-    setFormData({
-      date: '', dayweek: '', country: '', region: '', provstate: '', city: '', summary: '',
-      crit1: 0, crit2: 0, crit3: 0, success: 1, doubter: '', polmov: '', motive: '',
-      attacktype1: '', attacktype2: '', targtype1: '', targsubtype1: '', targtype2: '', targsubtype2: '',
-      weaptype1: '', weapsubtype1: '', weaptype2: '', weapsubtype2: '',
-      nkill: 0, nkillter: 0, nwound: '', nwoundter: 0,
-      terage: '', tersex: '', countryres: '', ternat: '', ternat2: '', marstat: '', imstat: '',
-      crim: 0, socmed: 0, announce: 0, socmed_link: '',
-      cite1: '', cite2: '', cite3: '', helper: '', query: '',
-      intern_name: '', review_by: '', soctype1: '', soctype2: '', soctype3: ''
-    });
-  };
-
-  const handleToggle = (field) => {
-    if (!isEditing) return; 
-    setFormData(prev => ({ ...prev, [field]: prev[field] === 1 ? 0 : 1 }));
-  };
-
-  const handleInputChange = (field, value) => {
-    if (!isEditing) return;
-    setFormData(prev => ({ ...prev, [field]: value }));
-  };
-
-  const handleColumnFilterToggle = async (columnName) => {
+  const handleColumnFilterToggle = (columnName) => {
     setSelectedColumnFilters(prev => {
       const updated = { ...prev };
       if (updated[columnName] !== undefined) {
@@ -150,14 +168,6 @@ export default function DataEntry() {
       }
       return updated;
     });
-
-    if (columnTypes[columnName] === 'suggest' && !dynamicSuggestions[columnName]) {
-      const fullList = await fetchColumnOptions(columnName);
-      setDynamicSuggestions(prev => ({
-        ...prev,
-        [columnName]: fullList
-      }));
-    }
   };
 
   const handleSubOptionValueChange = (columnName, value) => {
@@ -167,20 +177,6 @@ export default function DataEntry() {
   const handleClearAllFilters = () => {
     setSelectedColumnFilters({});
     setFilterOptionSearch('');
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (currentRecordId) {
-      setRecords(records.map(r => r.id === currentRecordId ? { ...formData } : r));
-    } else {
-      const generatedId = `2026-${String(records.length + 1).padStart(4, '0')}`;
-      const newEntry = { id: generatedId, ...formData };
-      setRecords([newEntry, ...records]);
-    }
-    setIsModalOpen(false);
-    setIsEditing(false);
-    setActiveTab('context');
   };
 
   return (
@@ -196,7 +192,6 @@ export default function DataEntry() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', position: 'relative' }}>
           <button 
             type="button"
-            onClick={handleOpenNewEntry}
             style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#112a5c', color: '#ffffff', border: 'none', padding: '0.6rem 1.25rem', borderRadius: '8px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', boxShadow: '0 2px 4px rgba(17,42,92,0.15)', transition: 'background-color 0.1s', whiteSpace: 'nowrap' }}
           >
             <Plus size={16} strokeWidth={2.5} />
@@ -226,15 +221,18 @@ export default function DataEntry() {
           {/* ================= 🎛️ MASTER DROPDOWN INTERFACE ================= */}
           {isFilterPanelOpen && (
             <>
-              <div onClick={() => { setIsFilterPanelOpen(false); setActiveSuggestionField(null); }} style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 2999 }} />
+              <div 
+                onClick={() => { setIsFilterPanelOpen(false); setActiveSuggestionField(null); }} 
+                style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 2999, backgroundColor: 'transparent' }} 
+              />
 
               <div style={{ 
                 position: 'absolute', top: '2.75rem', left: '128px', backgroundColor: '#ffffff', 
-                width: '360px', maxHeight: '460px', boxShadow: '0 10px 25px -5px rgba(15,23,42,0.15), 0 0 1px rgba(0,0,0,0.1)', 
+                width: '360px', boxShadow: '0 10px 25px -5px rgba(15,23,42,0.15), 0 0 1px rgba(0,0,0,0.1)', 
                 borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden', zIndex: 3000 
               }}>
                 
-                <div style={{ padding: '0.75rem 1rem', backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                <div style={{ padding: '0.75rem 1rem', backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', flexShrink: 0 }}>
                   <div style={{ position: 'relative' }}>
                     <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                     <input 
@@ -247,85 +245,76 @@ export default function DataEntry() {
                   </div>
                 </div>
 
-                <div style={{ flex: 1, padding: '0.5rem', overflowY: 'auto', backgroundColor: '#ffffff' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <div style={{ flex: '1 1 auto', maxHeight: '320px', overflowY: 'auto', backgroundColor: '#ffffff', padding: '0.5rem 0.75rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                     {filteredOptionList.map(column => {
                       const isChecked = selectedColumnFilters[column] !== undefined;
                       const inputType = columnTypes[column] || "text";
                       const currentValue = selectedColumnFilters[column] || '';
 
+                      // Extract match suggestions directly from current database records array feed rows
+                      const matchOptions = (dynamicFieldSuggestions[column] || [])
+                        .filter(val => String(val).toLowerCase().includes(String(currentValue).toLowerCase()));
+
                       return (
-                        <div key={column} style={{ display: 'flex', flexDirection: 'column', padding: '0.5rem 0.6rem', borderRadius: '8px', backgroundColor: isChecked ? '#f8fafc' : 'transparent', border: isChecked ? '1px solid #e2e8f0' : '1px solid transparent' }}>
+                        <div key={column} style={{ display: 'flex', flexDirection: 'column', padding: '0.6rem', borderRadius: '8px', backgroundColor: isChecked ? '#f8fafc' : 'transparent', border: isChecked ? '1px solid #e2e8f0' : '1px solid transparent', boxSizing: 'border-box', width: '100%' }}>
                           
-                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', width: '100%' }}>
-                            <div style={{ width: '14px', height: '14px', border: isChecked ? '1px solid #112a5c' : '1px solid #cbd5e1', borderRadius: '4px', backgroundColor: isChecked ? '#112a5c' : '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                              <input type="checkbox" checked={isChecked} onChange={() => handleColumnFilterToggle(column)} style={{ position: 'absolute', opacity: 0, cursor: 'pointer', width: '100%', height: '100%', margin: 0 }} />
-                              {isChecked && <Check size={10} color="#ffffff" strokeWidth={3} />}
+                          <div onClick={() => handleColumnFilterToggle(column)} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', userSelect: 'none', width: '100%' }}>
+                            <div style={{ width: '15px', height: '15px', border: isChecked ? '1px solid #112a5c' : '1px solid #cbd5e1', borderRadius: '4px', backgroundColor: isChecked ? '#112a5c' : '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              {isChecked && <Check size={11} color="#ffffff" strokeWidth={3} />}
                             </div>
                             <span style={{ fontSize: '0.8rem', fontWeight: isChecked ? 600 : 500, color: isChecked ? '#112a5c' : '#334155' }}>
                               {columnDisplayNames[column] || column}
                             </span>
-                          </label>
+                          </div>
 
-                          {/* SUB-OPTION RENDERING SLOTS */}
+                          {/* SUB-OPTION RENDERING INPUT SLOTS */}
                           {isChecked && (
-                            <div style={{ marginTop: '0.4rem', paddingLeft: '1.5rem', width: '100%', boxSizing: 'border-box', position: 'relative' }}>
+                            <div style={{ marginTop: '0.5rem', paddingLeft: '1.6rem', width: '100%', boxSizing: 'border-box', position: 'relative' }}>
                               {inputType === 'binary' && (
-                                <div style={{ display: 'flex', gap: '0.35rem' }}>
-                                  <button type="button" onClick={() => handleSubOptionValueChange(column, '1')} style={{ flex: 1, padding: '0.25rem', fontSize: '0.725rem', fontWeight: 600, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer', backgroundColor: currentValue === '1' ? '#047857' : '#ffffff', color: currentValue === '1' ? '#ffffff' : '#475569' }}>YES (1)</button>
-                                  <button type="button" onClick={() => handleSubOptionValueChange(column, '0')} style={{ flex: 1, padding: '0.25rem', fontSize: '0.725rem', fontWeight: 600, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer', backgroundColor: currentValue === '0' ? '#ef4444' : '#ffffff', color: currentValue === '0' ? '#ffffff' : '#475569' }}>NO (0)</button>
+                                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                                  <button type="button" onClick={() => handleSubOptionValueChange(column, '1')} style={{ flex: 1, padding: '0.3rem', fontSize: '0.725rem', fontWeight: 600, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer', backgroundColor: currentValue === '1' ? '#047857' : '#ffffff', color: currentValue === '1' ? '#ffffff' : '#475569' }}>YES</button>
+                                  <button type="button" onClick={() => handleSubOptionValueChange(column, '0')} style={{ flex: 1, padding: '0.3rem', fontSize: '0.725rem', fontWeight: 600, border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer', backgroundColor: currentValue === '0' ? '#ef4444' : '#ffffff', color: currentValue === '0' ? '#ffffff' : '#475569' }}>NO</button>
                                 </div>
                               )}
 
                               {inputType === 'date' && (
-                                <input type="date" value={currentValue} onChange={(e) => handleSubOptionValueChange(column, e.target.value)} style={{ width: '100%', padding: '0.25rem 0.4rem', fontSize: '0.75rem', border: '1px solid #cbd5e1', borderRadius: '4px', color: '#0f172a', boxSizing: 'border-box' }} />
+                                <input type="date" value={currentValue} onChange={(e) => handleSubOptionValueChange(column, e.target.value)} style={{ width: '100%', padding: '0.3rem 0.5rem', fontSize: '0.775rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box' }} />
                               )}
 
-                              {/* TEXT SEARCH INPUT + FULL REPOSITORY DISTINCT SUGGESTIONS MAP */}
-                              {inputType === 'suggest' && (
+                              {inputType === 'text' && (
                                 <div style={{ position: 'relative', width: '100%' }}>
                                   <input 
                                     type="text" 
-                                    placeholder="Type characters to query list..." 
+                                    placeholder="Type name to view matching choices..." 
                                     value={currentValue}
                                     onFocus={() => setActiveSuggestionField(column)}
                                     onChange={(e) => handleSubOptionValueChange(column, e.target.value)}
-                                    style={{ width: '100%', padding: '0.25rem 0.4rem', fontSize: '0.75rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box' }}
+                                    style={{ width: '100%', padding: '0.3rem 0.5rem', fontSize: '0.775rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box', backgroundColor: '#ffffff', color: '#0f172a' }}
                                   />
+                                  {/* 📊 AUTO-COMPLETE DROPDOWN PANEL POPUP */}
                                   {activeSuggestionField === column && (
-                                    <div style={{ position: 'absolute', top: '100%', left: 0, width: '100%', backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '4px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', maxHeight: '160px', overflowY: 'auto', zIndex: 4000, boxSizing: 'border-box' }}>
-                                      {(dynamicSuggestions[column] || [])
-                                        .filter(val => String(val).toLowerCase().includes(String(currentValue).toLowerCase()))
-                                        .map(val => (
-                                          <div 
-                                            key={val} 
-                                            onClick={() => {
-                                              handleSubOptionValueChange(column, String(val));
-                                              setActiveSuggestionField(null); 
-                                            }}
-                                            style={{ padding: '0.35rem 0.5rem', fontSize: '0.725rem', color: '#334155', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
-                                            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
-                                            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                                          >
-                                            {val}
-                                          </div>
-                                        ))}
-                                      {(dynamicSuggestions[column] || []).filter(val => String(val).toLowerCase().includes(String(currentValue).toLowerCase())).length === 0 && (
-                                        <div style={{ padding: '0.5rem', fontSize: '0.7rem', color: '#94a3b8', textAlign: 'center' }}>No unique records found</div>
+                                    <div style={{ position: 'absolute', top: '100%', left: 0, width: '100%', backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '4px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', maxHeight: '140px', overflowY: 'auto', zIndex: 4000, boxSizing: 'border-box' }}>
+                                      {matchOptions.map(val => (
+                                        <div 
+                                          key={val} 
+                                          onClick={() => {
+                                            handleSubOptionValueChange(column, String(val));
+                                            setActiveSuggestionField(null); 
+                                          }}
+                                          style={{ padding: '0.35rem 0.5rem', fontSize: '0.725rem', color: '#334155', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                                          onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
+                                          onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                                        >
+                                          {val}
+                                        </div>
+                                      ))}
+                                      {matchOptions.length === 0 && (
+                                        <div style={{ padding: '0.5rem', fontSize: '0.7rem', color: '#94a3b8', textAlign: 'center' }}>No choices present in database</div>
                                       )}
                                     </div>
                                   )}
                                 </div>
-                              )}
-
-                              {/* NUMERIC COUNTS FIELDS */}
-                              {inputType === 'numeric' && (
-                                <input type="number" placeholder="Enter continuous quantity count..." value={currentValue} onChange={(e) => handleSubOptionValueChange(column, e.target.value)} style={{ width: '100%', padding: '0.25rem 0.4rem', fontSize: '0.75rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box' }} />
-                              )}
-
-                              {/* FREE FORM TEXT FIELDS */}
-                              {inputType === 'text' && (
-                                <input type="text" placeholder="Search text string match..." value={currentValue} onChange={(e) => handleSubOptionValueChange(column, e.target.value)} style={{ width: '100%', padding: '0.25rem 0.4rem', fontSize: '0.75rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box' }} />
                               )}
                             </div>
                           )}
@@ -335,9 +324,9 @@ export default function DataEntry() {
                   </div>
                 </div>
 
-                <div style={{ padding: '0.65rem 1rem', borderTop: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <button onClick={handleClearAllFilters} disabled={Object.keys(selectedColumnFilters).length === 0} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Reset</button>
-                  <button onClick={() => { setIsFilterPanelOpen(false); setActiveSuggestionField(null); }} style={{ border: 'none', backgroundColor: '#112a5c', color: '#ffffff', padding: '0.4rem 0.85rem', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600 }}>Close</button>
+                <div style={{ padding: '0.65rem 1rem', borderTop: '1px solid #e2e8f0', backgroundColor: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+                  <button type="button" onClick={handleClearAllFilters} disabled={Object.keys(selectedColumnFilters).length === 0} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Reset</button>
+                  <button type="button" onClick={() => { setIsFilterPanelOpen(false); setActiveSuggestionField(null); }} style={{ border: 'none', backgroundColor: '#112a5c', color: '#ffffff', padding: '0.4rem 0.85rem', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Close</button>
                 </div>
 
               </div>
@@ -355,7 +344,7 @@ export default function DataEntry() {
             const rawVal = selectedColumnFilters[activeKey];
             let cleanValDisplay = rawVal;
             if (columnTypes[activeKey] === 'binary') {
-              cleanValDisplay = rawVal === '1' ? 'YES' : rawVal === '0' ? 'NO' : 'Not Set';
+              cleanValDisplay = rawVal === '1' ? 'YES' : 'NO';
             }
             return (
               <div key={activeKey} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', backgroundColor: '#112a5c', color: '#ffffff', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.75rem', fontWeight: 500 }}>
@@ -364,7 +353,7 @@ export default function DataEntry() {
               </div>
             );
           })}
-          <button onClick={handleClearAllFilters} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.75rem', fontWeight: 600, padding: '0.2rem' }}>Clear All</button>
+          <button type="button" onClick={handleClearAllFilters} style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.75rem', fontWeight: 600, padding: '0.2rem', cursor: 'pointer' }}>Clear All</button>
         </div>
       )}
 
@@ -376,8 +365,8 @@ export default function DataEntry() {
               <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                 <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '85px' }}>System ID</th>
                 <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '95px' }}>Incident Date</th>
-                <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '65px' }}>Country</th>
-                <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '60px' }}>Region</th>
+                <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '110px' }}>Country</th>
+                <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '110px' }}>Region</th>
                 <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '110px' }}>Province/State</th>
                 <th style={{ padding: '0.65rem 0.75rem', fontWeight: 600, color: '#475569', width: '95px' }}>City</th>
                 <th style={{ padding: '0.65rem 1rem', fontWeight: 600, color: '#475569' }}>Incident Narrative Summary</th>
@@ -398,13 +387,13 @@ export default function DataEntry() {
                 </tr>
               ) : (
                 records.map((row) => (
-                  <tr key={row.id} onClick={() => handleRowClick(row)} style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer', transition: 'background-color 0.1s' }}>
-                    <td style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: '#112a5c' }}>{row.id}</td>
-                    <td style={{ padding: '0.55rem 0.75rem', color: '#334155' }}>{row.date || "N/A"}</td>
+                  <tr key={row.incident_id} onClick={() => handleRowClick(row)} style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer', transition: 'background-color 0.1s' }}>
+                    <td style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: '#112a5c' }}>{row.incident_id}</td>
+                    <td style={{ padding: '0.55rem 0.75rem', color: '#334155' }}>{row.incident_date ? row.incident_date.split('T')[0] : "N/A"}</td>
                     <td style={{ padding: '0.55rem 0.75rem', color: '#475569' }}>
-                      <span style={{ backgroundColor: '#e2e8f0', padding: '0.15rem 0.35rem', borderRadius: '4px', fontSize: '0.725rem', fontWeight: 600, color: '#0f172a' }}>{row.country}</span>
+                      <span style={{ backgroundColor: '#e2e8f0', padding: '0.15rem 0.35rem', borderRadius: '4px', fontSize: '0.725rem', fontWeight: 600, color: '#0f172a' }}>{row.country_name || "N/A"}</span>
                     </td>
-                    <td style={{ padding: '0.55rem 0.75rem', color: '#64748b', fontWeight: 500 }}>{row.region}</td>
+                    <td style={{ padding: '0.55rem 0.75rem', color: '#64748b', fontWeight: 500 }}>{row.region_name || "N/A"}</td>
                     <td style={{ padding: '0.55rem 0.75rem', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.provstate || "N/A"}</td>
                     <td style={{ padding: '0.55rem 0.75rem', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.city || "N/A"}</td>
                     <td style={{ padding: '0.55rem 1rem', color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.summary}>{row.summary}</td>
@@ -416,7 +405,7 @@ export default function DataEntry() {
         </div>
       </div>
 
-      {/* POPUP REVIEW FORM MODAL */}
+      {/* POPUP REVIEW FORM MODAL AT THE BOTTOM */}
       {isModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(15,23,42,0.4)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000 }}>
           <div style={{ backgroundColor: '#ffffff', width: '850px', maxWidth: '95%', height: '80vh', borderRadius: '16px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -427,9 +416,9 @@ export default function DataEntry() {
                   <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#112a5c', margin: 0 }}>
                     {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'Global Incident Specification Log'}
                   </h2>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.15rem 0.4rem', borderRadius: '4px', backgroundColor: isEditing ? '#fffeb3' : '#e2e8f0', color: isEditing ? '#b45309' : '#475569' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.15rem 0.4rem', borderRadius: '4px', backgroundColor: '#e2e8f0', color: '#475569' }}>
                     <Lock size={10} />
-                    <span>{isEditing ? "Editing Mode" : "Read-Only Mode"}</span>
+                    <span>Read-Only Mode</span>
                   </span>
                 </div>
               </div>
@@ -445,16 +434,16 @@ export default function DataEntry() {
               ))}
             </div>
 
-            <form onSubmit={handleSubmit} style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-              <div style={{ flex: 1, padding: '1.5rem', overflowY: 'auto', backgroundColor: isEditing ? '#ffffff' : '#fcfdfe' }}>
+            <form style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+              <div style={{ flex: 1, padding: '1.5rem', overflowY: 'auto', backgroundColor: '#fcfdfe' }}>
                 {activeTab === 'context' && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Incident Logging Date</label><input type="date" value={formData.date} onChange={(e) => handleInputChange('date', e.target.value)} disabled={!isEditing} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Day of the week (1=Sun, 7=Sat)</label><input type="number" value={formData.dayweek} onChange={(e) => handleInputChange('dayweek', e.target.value)} disabled={!isEditing} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Country Attribute Code</label><input type="number" value={formData.country} onChange={(e) => handleInputChange('country', e.target.value)} disabled={!isEditing} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Region Code</label><input type="number" value={formData.region} onChange={(e) => handleInputChange('region', e.target.value)} disabled={!isEditing} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Province / State</label><input type="text" value={formData.provstate} onChange={(e) => handleInputChange('provstate', e.target.value)} disabled={!isEditing} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>City</label><input type="text" value={formData.city} onChange={(e) => handleInputChange('city', e.target.value)} disabled={!isEditing} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Incident Logging Date</label><input type="text" value={formData.date ? formData.date.split('T')[0] : ''} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Day of the week</label><input type="text" value={formData.dayweek} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Country</label><input type="text" value={formData.country} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Region</label><input type="text" value={formData.region} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Province / State</label><input type="text" value={formData.provstate} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>City</label><input type="text" value={formData.city} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
                   </div>
                 )}
               </div>
