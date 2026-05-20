@@ -32,7 +32,7 @@ app.get('/api/options/:columnName', async (req, res) => {
     // Query distinct values and omit any null/empty rows from cluttering the dropdown
     const queryText = `
       SELECT DISTINCT ${columnName} AS value 
-      FROM incidents 
+      FROM "iated_data" 
       WHERE ${columnName} IS NOT NULL AND ${columnName} != ''
       ORDER BY ${columnName} ASC;
     `;
