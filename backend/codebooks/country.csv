@@ -1,0 +1,226 @@
+code,value,region_code
+-99,Unknown,0
+3,Afghanistan,6
+4,Albania,9
+6,Algeria,10
+7,Andorra,8
+8,Angola,11
+10,Antigua and Barbuda,2
+11,Argentina,3
+12,Armenia,7
+14,Australia,12
+15,Austria,8
+16,Azerbaijan,7
+17,Bahamas,2
+18,Bahrain,10
+19,Bangladesh,6
+20,Barbados,2
+21,Belgium,8
+22,Belize,2
+23,Benin,11
+24,Bermuda,1
+25,Bhutan,6
+26,Bolivia,3
+28,Bosnia-Herzegovina,9
+29,Botswana,11
+30,Brazil,3
+31,Brunei,5
+32,Bulgaria,9
+33,Burkina Faso,11
+34,Burundi,11
+35,Belarus,9
+36,Cambodia,5
+37,Cameroon,11
+38,Canada,1
+41,Central African Republic,11
+42,Chad,11
+43,Chile,3
+44,China,4
+45,Colombia,3
+46,Comoros,11
+47,Republic of the Congo,11
+49,Costa Rica,2
+50,Croatia,9
+51,Cuba,2
+53,Cyprus,8
+54,Czech Republic,9
+55,Denmark,8
+56,Djibouti,11
+57,Dominica,2
+58,Dominican Republic,2
+59,Ecuador,3
+60,Egypt,10
+61,El Salvador,2
+62,Equatorial Guinea,11
+63,Eritrea,11
+64,Estonia,9
+65,Ethiopia,11
+66,Falkland Islands,3
+67,Fiji,12
+68,Finland,8
+69,France,8
+70,French Guiana,3
+71,French Polynesia,12
+72,Gabon,11
+73,Gambia,11
+74,Georgia,7
+75,Germany,8
+76,Ghana,11
+78,Greece,8
+79,Greenland,1
+80,Grenada,2
+81,Guadeloupe,2
+83,Guatemala,2
+84,Guinea,11
+85,Guinea-Bissau,11
+86,Guyana,3
+87,Haiti,2
+88,Honduras,2
+89,Hong Kong,4
+90,Hungary,9
+91,Iceland,8
+92,India,6
+93,Indonesia,5
+94,Iran,10
+95,Iraq,10
+96,Ireland,8
+97,Israel,10
+98,Italy,8
+99,Ivory Coast,11
+100,Jamaica,2
+101,Japan,4
+102,Jordan,10
+103,Kazakhstan,7
+104,Kenya,11
+106,Kuwait,10
+107,Kyrgyzstan,7
+108,Laos,5
+109,Latvia,9
+110,Lebanon,10
+111,Lesotho,11
+112,Liberia,11
+113,Libya,10
+114,Liechtenstein,8
+115,Lithuania,9
+116,Luxembourg,8
+117,Macau,4
+119,Madagascar,11
+120,Malawi,11
+121,Malaysia,5
+122,Camp,6
+123,Mali,11
+124,Malta,8
+125,"Man, Isle of",8
+126,Marshall Islands,12
+127,Martinique,2
+128,Mauritania,11
+129,Mauritius,6
+130,Mexico,1
+132,Moldova,9
+134,Mongolia,4
+136,Morocco,10
+137,Mozambique,11
+138,Myanmar,5
+139,Namibia,11
+141,Nepal,6
+142,Netherlands,8
+143,New Caledonia,12
+144,New Zealand,12
+145,Nicaragua,2
+146,Niger,11
+147,Nigeria,11
+149,North Korea,4
+151,Norway,8
+152,Oman,10
+153,Pakistan,6
+155,West Bank and Gaza Strip,10
+156,Panama,2
+157,Papua New Guinea,12
+158,Paraguay,3
+159,Peru,3
+160,Philippines,5
+161,Poland,9
+162,Portugal,8
+163,Puerto Rico,2
+164,Qatar,10
+166,Romania,9
+167,Russia,9
+168,Rwanda,11
+169,Saba (Netherlands Antilles),2
+173,Saudi Arabia,10
+174,Senegal,11
+175,Serbia-Montenegro,9
+176,Seychelles,11
+177,Sierra Leone,11
+178,Singapore,5
+179,Slovak Republic,9
+180,Slovenia,9
+181,Solomon Islands,12
+182,Somalia,11
+183,South Africa,11
+184,South Korea,4
+185,Spain,8
+186,Sri Lanka,6
+189,St. Kitts and Nevis,2
+190,St. Lucia,2
+192,St. Martin,2
+195,Sudan,11
+196,Suriname,3
+197,Swaziland,11
+198,Sweden,8
+199,Switzerland,8
+200,Syria,10
+201,Taiwan,4
+202,Tajikistan,7
+203,Tanzania,11
+204,Togo,11
+205,Thailand,5
+206,Tonga,12
+207,Trinidad and Tobago,2
+208,Tunisia,10
+209,Turkey,10
+210,Turkmenistan,7
+212,Tuvalu,12
+213,Uganda,11
+214,Ukraine,9
+215,United Arab Emirates,10
+216,Great Britain,8
+217,United States,1
+218,Uruguay,3
+219,Uzbekistan,7
+220,Vanuatu,12
+221,Vatican City,8
+222,Venezuela,3
+223,Vietnam,5
+225,Virgin Islands (U.S.),2
+226,Wallis and Futuna,12
+228,Yemen,10
+229,Democratic Republic of the Congo,11
+230,Zambia,11
+231,Zimbabwe,11
+233,Northern Ireland,8
+235,Yugoslavia,9
+236,Czechoslovakia,9
+238,Corsica,8
+334,Asian,4
+347,East Timor,5
+349,Western Sahara,10
+351,Commonwealth of Independent States,9
+359,Soviet Union,9
+362,West Germany (FRG),8
+377,North Yemen,10
+403,Rhodesia,11
+406,South Yemen,10
+422,International,0
+428,South Vietnam,5
+499,East Germany (GDR),9
+520,Sinhalese,6
+532,New Hebrides,12
+603,United Kingdom,8
+604,Zaire,11
+605,People’s Republic of the Congo,11
+999,Multinational,0
+1001,Serbia,9
+1002,Montenegro,9
+1003,Kosovo,9
+1004,South Sudan,11

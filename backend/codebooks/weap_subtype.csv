@@ -1,0 +1,31 @@
+weapon_type_code,subtype_code,value
+2,1,Poisoning
+2,30,Explosive
+5,2,Automatic or Semi-Automatic Rifle
+5,3,Handgun
+5,4,Rifle/Shotgun (non-automatic)
+5,5,Unknown Gun Type
+5,6,Other Gun Type
+6,7,Grenade
+6,8,Landmine
+6,9,Letter Bomb
+6,10,Pressure Trigger
+6,11,"Projectile (rockets, mortars, RPGs, etc.)"
+6,12,Remote Trigger
+6,13,Suicide (carried bodily by human being)
+6,14,Time Fuse
+6,15,Vehicle
+6,16,Unknown Explosive Type
+6,17,Other Explosive Type
+6,28,Dynamite/TNT
+6,29,Sticky Bomb
+6,31,Pipe Bomb
+8,18,Arson/Fire
+8,19,Molotov Cocktail/Petrol Bomb
+8,20,Gasoline or Alcohol
+9,21,Blunt Object
+9,22,"Hands, Feet, Fists"
+9,23,Knife or Other Sharp Object
+9,24,Rope or Other Strangling Device
+9,26,Suffocation
+9,27,Unknown Weapon Type
