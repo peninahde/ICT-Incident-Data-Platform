@@ -10,7 +10,7 @@ app.use(cors());
 app.use(express.json());
 
 const pool = new Pool({
-    connectionString: process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/iated"
+    connectionString: process.env.DATABASE_URL
 });
 
 // Dynamic lookup endpoint to populate search suggestion vectors

@@ -6,7 +6,11 @@ require('dotenv').config();
 
 // Connect using your existing environment variables
 const client = new Client({
-    connectionString: process.env.DATABASE_URL || "postgresql://postgres:postgres@localhost:5432/iated" 
+    host: process.env.DB_HOST || 'localhost',
+    port: process.env.DB_PORT || 5432,
+    database: process.env.POSTGRES_DB,
+    user: process.env.POSTGRES_USER,
+    password: process.env.POSTGRES_PASSWORD
 });
 
 const codebooks = [
