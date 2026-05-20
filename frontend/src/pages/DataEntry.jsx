@@ -16,6 +16,7 @@ export default function DataEntry() {
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [filterOptionSearch, setFilterOptionSearch] = useState('');
   const [selectedColumnFilters, setSelectedColumnFilters] = useState({});
+  const [dynamicSuggestions, setDynamicSuggestions] = useState({});
 
   // Focused sub-option tracking state to show suggestion menus
   const [activeSuggestionField, setActiveSuggestionField] = useState(null);
@@ -58,7 +59,9 @@ export default function DataEntry() {
   const columnTypes = useMemo(() => ({
     date: "date",
     success: "binary", crit1: "binary", crit2: "binary", crit3: "binary", 
-    crim: "binary", socmed: "binary", announce: "binary"
+    crim: "binary", socmed: "binary", announce: "binary", doubter: "binary",
+    country: "suggest", region: "suggest", attacktype1: "suggest", attacktype2: "suggest",
+    weaptype1: "suggest", weaptype2: "suggest", targtype1: "suggest"
   }), []);
 
   // 🔄 EXCLUSION ENGINE
@@ -77,7 +80,7 @@ export default function DataEntry() {
     });
   }, [filterableColumns, filterOptionSearch, columnDisplayNames]);
 
-  // 🔗 SURGICAL UPDATE: Maps frontend keys to match your backend query parameters precisely
+  // 🔗 Maps frontend state properties to match your backend textFilters array names perfectly
   const mappedFiltersForBackend = useMemo(() => {
     const mapped = {};
     Object.keys(selectedColumnFilters).forEach(key => {
@@ -105,35 +108,6 @@ export default function DataEntry() {
     return () => clearTimeout(handler);
   }, [searchTerm, mappedFiltersForBackend]);
 
-  // 🧠 AUTOMATED OPTIONS EXTRACTOR: Dynamically pulls unique dropdown words directly from loaded records
-  const dynamicFieldSuggestions = useMemo(() => {
-    const suggestions = {};
-    
-    // Maps your state keys to match the column aliases returned by your SQL query joins
-    const dbPropMap = {
-      country: 'country_name',
-      region: 'region_name',
-      attacktype1: 'attack_type',
-      weaptype1: 'weapon_type',
-      weapsubtype1: 'weapon_subtype',
-      targtype1: 'target_type',
-      targsubtype1: 'target_subtype',
-      marstat: 'marital_status',
-      imstat: 'immigration_status',
-      tersex: 'terrorist_sex',
-      intern_name: 'intern_name',
-      review_by: 'reviewer_name'
-    };
-
-    filterableColumns.forEach(col => {
-      const prop = dbPropMap[col] || col;
-      const uniqueValues = Array.from(new Set(records.map(r => r[prop]).filter(Boolean))).sort();
-      suggestions[col] = uniqueValues;
-    });
-
-    return suggestions;
-  }, [records, filterableColumns]);
-
   const handleRowClick = (row) => {
     setCurrentRecordId(row.incident_id);
     setFormData({
@@ -158,7 +132,7 @@ export default function DataEntry() {
     setIsModalOpen(true);
   };
 
-  const handleColumnFilterToggle = (columnName) => {
+  const handleColumnFilterToggle = async (columnName) => {
     setSelectedColumnFilters(prev => {
       const updated = { ...prev };
       if (updated[columnName] !== undefined) {
@@ -168,6 +142,19 @@ export default function DataEntry() {
       }
       return updated;
     });
+
+    // 📡 Fetches unique choices asynchronously from your fixed backend route
+    if (columnTypes[columnName] === 'suggest' && !dynamicSuggestions[columnName]) {
+      try {
+        const response = await fetch(`http://localhost:5001/api/options/${columnName}`);
+        if (response.ok) {
+          const list = await response.json();
+          setDynamicSuggestions(prev => ({ ...prev, [columnName]: list }));
+        }
+      } catch (err) {
+        console.error("Failed loading options lists:", err);
+      }
+    }
   };
 
   const handleSubOptionValueChange = (columnName, value) => {
@@ -221,10 +208,7 @@ export default function DataEntry() {
           {/* ================= 🎛️ MASTER DROPDOWN INTERFACE ================= */}
           {isFilterPanelOpen && (
             <>
-              <div 
-                onClick={() => { setIsFilterPanelOpen(false); setActiveSuggestionField(null); }} 
-                style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 2999, backgroundColor: 'transparent' }} 
-              />
+              <div onClick={() => { setIsFilterPanelOpen(false); setActiveSuggestionField(null); }} style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', zIndex: 2999, backgroundColor: 'transparent' }} />
 
               <div style={{ 
                 position: 'absolute', top: '2.75rem', left: '128px', backgroundColor: '#ffffff', 
@@ -252,8 +236,7 @@ export default function DataEntry() {
                       const inputType = columnTypes[column] || "text";
                       const currentValue = selectedColumnFilters[column] || '';
 
-                      // Extract match suggestions directly from current database records array feed rows
-                      const matchOptions = (dynamicFieldSuggestions[column] || [])
+                      const matchOptions = (dynamicSuggestions[column] || [])
                         .filter(val => String(val).toLowerCase().includes(String(currentValue).toLowerCase()));
 
                       return (
@@ -268,7 +251,7 @@ export default function DataEntry() {
                             </span>
                           </div>
 
-                          {/* SUB-OPTION RENDERING INPUT SLOTS */}
+                          {/* SUB-OPTION INPUT BARS */}
                           {isChecked && (
                             <div style={{ marginTop: '0.5rem', paddingLeft: '1.6rem', width: '100%', boxSizing: 'border-box', position: 'relative' }}>
                               {inputType === 'binary' && (
@@ -282,17 +265,16 @@ export default function DataEntry() {
                                 <input type="date" value={currentValue} onChange={(e) => handleSubOptionValueChange(column, e.target.value)} style={{ width: '100%', padding: '0.3rem 0.5rem', fontSize: '0.775rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box' }} />
                               )}
 
-                              {inputType === 'text' && (
+                              {inputType === 'suggest' && (
                                 <div style={{ position: 'relative', width: '100%' }}>
                                   <input 
                                     type="text" 
-                                    placeholder="Type name to view matching choices..." 
+                                    placeholder="Type value to view options..." 
                                     value={currentValue}
                                     onFocus={() => setActiveSuggestionField(column)}
                                     onChange={(e) => handleSubOptionValueChange(column, e.target.value)}
                                     style={{ width: '100%', padding: '0.3rem 0.5rem', fontSize: '0.775rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box', backgroundColor: '#ffffff', color: '#0f172a' }}
                                   />
-                                  {/* 📊 AUTO-COMPLETE DROPDOWN PANEL POPUP */}
                                   {activeSuggestionField === column && (
                                     <div style={{ position: 'absolute', top: '100%', left: 0, width: '100%', backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '4px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', maxHeight: '140px', overflowY: 'auto', zIndex: 4000, boxSizing: 'border-box' }}>
                                       {matchOptions.map(val => (
@@ -310,11 +292,15 @@ export default function DataEntry() {
                                         </div>
                                       ))}
                                       {matchOptions.length === 0 && (
-                                        <div style={{ padding: '0.5rem', fontSize: '0.7rem', color: '#94a3b8', textAlign: 'center' }}>No choices present in database</div>
+                                        <div style={{ padding: '0.5rem', fontSize: '0.7rem', color: '#94a3b8', textAlign: 'center' }}>No records present in DB</div>
                                       )}
                                     </div>
                                   )}
                                 </div>
+                              )}
+
+                              {inputType === 'text' && (
+                                <input type="text" placeholder="Search text match..." value={currentValue} onChange={(e) => handleSubOptionValueChange(column, e.target.value)} style={{ width: '100%', padding: '0.3rem 0.5rem', fontSize: '0.775rem', border: '1px solid #cbd5e1', borderRadius: '4px', boxSizing: 'border-box' }} />
                               )}
                             </div>
                           )}
