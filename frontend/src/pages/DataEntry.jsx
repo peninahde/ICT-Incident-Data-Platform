@@ -1,3 +1,4 @@
+import { fetchFilteredGridData } from '../utils/api';
 import { useState, useMemo } from 'react';
 import { Search, Plus, X, Globe, Calendar, Shield, Users, Target, FileText, CheckCircle, SlidersHorizontal, Edit2, Lock, Check } from 'lucide-react';
 
@@ -19,10 +20,9 @@ export default function DataEntry() {
   // Focused sub-option tracking state to show suggestion menus
   const [activeSuggestionField, setActiveSuggestionField] = useState(null);
 
-  // Sample Mock row displaying your actual schema columns
-  const [records, setRecords] = useState([
-    { id: "2026-0001", date: "2026-05-19", dayweek: 3, country: 97, region: 10, provstate: "Tel Aviv", city: "Herzliya", success: 1, summary: "Anomalous cyber-telemetry reconnaissance signature intercepted over localized research servers.", crit1: 1, crit2: 0, crit3: 1, doubter: "No", polmov: "Unknown", motive: "Espionage", attacktype1: 3, attacktype2: "", targtype1: 8, targsubtype1: 49, weaptype1: 6, weapsubtype1: 16, nkill: 0, nwound: "0", terage: "Unknown", tersex: 1, intern_name: "Avi", review_by: "Prof. Ohad" }
-  ]);
+  // 📡 LIVE DATABASE RECORDS STORAGE MATRIX
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   // Comprehensive Form State mapped to your exact SQL CREATE TABLE schema fields
   const [formData, setFormData] = useState({
@@ -99,6 +99,22 @@ export default function DataEntry() {
       return cleanName.toLowerCase().includes(filterOptionSearch.toLowerCase());
     });
   }, [filterableColumns, filterOptionSearch, columnDisplayNames]);
+
+  // 🔄 LIVE BACKEND SYNCHRONIZATION HOOK
+  useMemo(() => {
+    const loadLiveDatabaseRows = async () => {
+      setLoading(true);
+      const serverData = await fetchFilteredGridData(searchTerm, selectedColumnFilters);
+      setRecords(serverData);
+      setLoading(false);
+    };
+
+    const handler = setTimeout(() => {
+      loadLiveDatabaseRows();
+    }, 300); // 300ms debounce window to prevent hammering the server on rapid typing
+
+    return () => clearTimeout(handler);
+  }, [searchTerm, selectedColumnFilters]);
 
   const handleRowClick = (row) => {
     setCurrentRecordId(row.id);
@@ -265,7 +281,7 @@ export default function DataEntry() {
                                 <input type="date" value={currentValue} onChange={(e) => handleSubOptionValueChange(column, e.target.value)} style={{ width: '100%', padding: '0.25rem 0.4rem', fontSize: '0.75rem', border: '1px solid #cbd5e1', borderRadius: '4px', color: '#0f172a', boxSizing: 'border-box' }} />
                               )}
 
-                              {/* TEXT INPUT WITH OPTION SUGGESTIONS MAP (For Code lookups) */}
+                              {/* TEXT INPUT WITH OPTION SUGGESTIONS MAP */}
                               {inputType === 'suggest' && (
                                 <div style={{ position: 'relative', width: '100%' }}>
                                   <input 
@@ -283,7 +299,7 @@ export default function DataEntry() {
                                           key={item.code} 
                                           onClick={() => {
                                             handleSubOptionValueChange(column, String(item.code));
-                                            setActiveSuggestionField(null); // Lock it in
+                                            setActiveSuggestionField(null); 
                                           }}
                                           style={{ padding: '0.35rem 0.5rem', fontSize: '0.725rem', color: '#334155', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
                                           onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
@@ -342,7 +358,7 @@ export default function DataEntry() {
         </div>
       )}
 
-      {/* COMPACT HIGH-DENSITY GRID TABLE */}
+      {/* 2. COMPACT HIGH-DENSITY GRID TABLE */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
         <div style={{ overflowX: 'auto', width: '100%' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.825rem', tableLayout: 'fixed' }}>
@@ -358,19 +374,33 @@ export default function DataEntry() {
               </tr>
             </thead>
             <tbody>
-              {records.filter(r => r.summary.toLowerCase().includes(searchTerm.toLowerCase())).map((row) => (
-                <tr key={row.id} onClick={() => handleRowClick(row)} style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer', transition: 'background-color 0.1s' }}>
-                  <td style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: '#112a5c' }}>{row.id}</td>
-                  <td style={{ padding: '0.55rem 0.75rem', color: '#334155' }}>{row.date || "N/A"}</td>
-                  <td style={{ padding: '0.55rem 0.75rem', color: '#475569' }}>
-                    <span style={{ backgroundColor: '#e2e8f0', padding: '0.15rem 0.35rem', borderRadius: '4px', fontSize: '0.725rem', fontWeight: 600, color: '#0f172a' }}>{row.country}</span>
+              {loading ? (
+                <tr>
+                  <td colSpan="7" style={{ padding: '2rem', textAlign: 'center', color: '#64748b', fontWeight: 500 }}>
+                    Querying backend matrix...
                   </td>
-                  <td style={{ padding: '0.55rem 0.75rem', color: '#64748b', fontWeight: 500 }}>{row.region}</td>
-                  <td style={{ padding: '0.55rem 0.75rem', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.provstate || "N/A"}</td>
-                  <td style={{ padding: '0.55rem 0.75rem', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.city || "N/A"}</td>
-                  <td style={{ padding: '0.55rem 1rem', color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.summary}>{row.summary}</td>
                 </tr>
-              ))}
+              ) : records.length === 0 ? (
+                <tr>
+                  <td colSpan="7" style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8' }}>
+                    No rows found matching current search criteria
+                  </td>
+                </tr>
+              ) : (
+                records.map((row) => (
+                  <tr key={row.id} onClick={() => handleRowClick(row)} style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer', transition: 'background-color 0.1s' }}>
+                    <td style={{ padding: '0.55rem 0.75rem', fontWeight: 700, color: '#112a5c' }}>{row.id}</td>
+                    <td style={{ padding: '0.55rem 0.75rem', color: '#334155' }}>{row.date || "N/A"}</td>
+                    <td style={{ padding: '0.55rem 0.75rem', color: '#475569' }}>
+                      <span style={{ backgroundColor: '#e2e8f0', padding: '0.15rem 0.35rem', borderRadius: '4px', fontSize: '0.725rem', fontWeight: 600, color: '#0f172a' }}>{row.country}</span>
+                    </td>
+                    <td style={{ padding: '0.55rem 0.75rem', color: '#64748b', fontWeight: 500 }}>{row.region}</td>
+                    <td style={{ padding: '0.55rem 0.75rem', color: '#334155', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.provstate || "N/A"}</td>
+                    <td style={{ padding: '0.55rem 0.75rem', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{row.city || "N/A"}</td>
+                    <td style={{ padding: '0.55rem 1rem', color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={row.summary}>{row.summary}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

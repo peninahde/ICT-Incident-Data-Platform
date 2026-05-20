@@ -1,24 +1,28 @@
-// /app/frontend/src/utils/api.js
-
+// frontend/src/utils/api.js
 const API_BASE_URL = 'http://localhost:5001/api';
 
 /**
- * Sends unified parameters across port 5001 to your query loop matrix.
- * @param {Object} currentFilters - An object tracking active query states.
+ * Packs up search strings and active filter code values and ships them to port 5001.
+ * @param {string} searchString - Main text grid search input query
+ * @param {Object} filterState - Active column selection key-value parameters
  */
-export const fetchFilteredData = async (currentFilters) => {
+export const fetchFilteredGridData = async (searchString, filterState) => {
   try {
-    // Automatically parses { search: 'foo', optionB: true } into ?search=foo&optionB=true
-    const queryString = new URLSearchParams(currentFilters).toString();
+    // 🔗 Merge your text search and your chosen sub-options into a single query package
+    const queryParams = new URLSearchParams({
+      search: searchString,
+      ...filterState
+    }).toString();
+
+    const response = await fetch(`${API_BASE_URL}/data?${queryParams}`);
     
-    const response = await fetch(`${API_BASE_URL}/data?${queryString}`);
     if (!response.ok) {
       throw new Error(`Server responded with status: ${response.status}`);
     }
-    
+
     return await response.json();
   } catch (error) {
-    console.error("Error linking to backend engine pipeline:", error);
-    return []; // Return safe empty array fallback so your UI components don't crash!
+    console.error("Error connecting to Express data engine:", error);
+    return []; // Safe fallback so your high-density table grid doesn't crash on network failure
   }
 };
