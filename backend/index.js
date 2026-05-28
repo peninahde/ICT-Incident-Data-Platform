@@ -1,7 +1,9 @@
 const express = require('express');
 const { Pool } = require('pg');
 const cors = require('cors');
-require('dotenv').config();
+const path = require('path');
+
+require('dotenv').config({ path: path.join(__dirname, '../.devcontainer/.env') });
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -11,6 +13,15 @@ app.use(express.json());
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL
+});
+
+// Diagnostic hook to catch silent connection failures
+pool.connect((err, client, release) => {
+    if (err) {
+        return console.error('❌ DATABASE CONNECTION CRASH:', err.stack);
+    }
+    console.log('✅ Connected to PostgreSQL database successfully!');
+    release();
 });
 
 // Dynamic lookup endpoint to populate search suggestion vectors
@@ -48,6 +59,19 @@ app.get('/api/options/:columnName', async (req, res) => {
   }
 });
 
+// A simple test route that fetches just the first 5 rows with no joins or filters
+app.get('/api/test-db', async (req, res) => {
+    try {
+        // Just select everything from your main table, capped at 5 rows
+        const result = await pool.query('SELECT * FROM iated_data LIMIT 5;');
+        console.log(`✅ Sanity query hit! Found ${result.rows.length} rows.`);
+        res.json(result.rows);
+    } catch (err) {
+        console.error("❌ Sanity query completely failed:", err.message);
+        res.status(500).json({ error: err.message });
+    }
+});
+
 app.get('/api/incidents', async (req, res) => {
     try {
         const { search } = req.query;
@@ -75,7 +99,7 @@ app.get('/api/incidents', async (req, res) => {
                 CASE WHEN i.announce = 1 THEN 'Yes' ELSE 'No' END AS announce,
                 CASE WHEN i.doubter = '1' THEN 'Doubt' WHEN i.doubter = '0' THEN 'Terrorism' ELSE 'Unknown' END AS doubter
 
-            FROM "iated_data" i
+            FROM iated_data i
             LEFT JOIN attack_type_lookup a ON i.attacktype1 = a.code
             LEFT JOIN mar_stat_lookup m ON i.marstat = m.code
             LEFT JOIN im_stat_lookup ims ON i.imstat = ims.code
@@ -95,7 +119,7 @@ app.get('/api/incidents', async (req, res) => {
         
         // Standard Text Columns (Uses straight case-insensitive ILIKE)
         const textFilters = [
-            { param: 'ID', col: 'i."ID"' },
+            { param: 'id', col: 'i."ID"' },
             { param: 'city', col: 'i.city' },
             { param: 'provstate', col: 'i.provstate' },
             { param: 'internName', col: 'i."Intern Name"' },
