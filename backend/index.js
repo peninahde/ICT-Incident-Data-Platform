@@ -252,6 +252,65 @@ app.get('/api/incidents', async (req, res) => {
         res.status(500).json({ error: "Query engine loop failure." });
     }
 });
+app.post('/api/incidents', async (req, res) => {
+    const data = req.body;
+    
+    // 1. Generate a unique 12-character System ID string (e.g., 202605280001)
+    const systemId = new Date().toISOString().slice(0,10).replace(/-/g,'') + 
+                     String(Math.floor(1000 + Math.random() * 9000));
+
+    // 2. 📅 ROBUST DATE VALIDATION & STANDARDIZATION ENGINE
+    let validatedDate = null;
+    if (data.date && data.date.trim() !== '') {
+        const parsedDate = new Date(data.date);
+        
+        // Check if the string converted into a structurally valid calendar date timestamp
+        if (!isNaN(parsedDate.getTime())) {
+            // Isolate individual values and pad out zeroes to guarantee clean YYYY-MM-DD structural layouts
+            const year = parsedDate.getFullYear();
+            const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+            const day = String(parsedDate.getDate()).padStart(2, '0');
+            
+            validatedDate = `${year}-${month}-${day}`; 
+        } else {
+            console.warn(`⚠️ Received anomalous date parsing format value: "${data.date}". Reverting field to NULL.`);
+        }
+    }
+
+    const queryText = `
+        INSERT INTO "iated_data" (
+            "ID", "date", "provstate", "city", "summary", "motive", "imstat", "cite1", "cite2", "intern_name", "review_by",
+            "country", "region", "attacktype1", "targtype1", "weaptype1", "ternat", "ternat2"
+        ) VALUES (
+            $1, 
+            $2, -- 🌟 Passes our pre-formatted validatedDate string or literal null safely now
+            $3, $4, $5, $6, $7, $8, $9, $10, $11,
+            
+            -- 🔀 THE LOOKUP MATRIX: Translates frontend dropdown words into DB integers on the fly
+            (SELECT code FROM country_lookup WHERE value = $12 LIMIT 1),
+            (SELECT code FROM region_lookup WHERE value = $13 LIMIT 1),
+            (SELECT code FROM attack_lookup WHERE value = $14 LIMIT 1),
+            (SELECT code FROM target_lookup WHERE value = $15 LIMIT 1),
+            (SELECT code FROM weapon_lookup WHERE value = $16 LIMIT 1),
+            (SELECT code FROM country_lookup WHERE value = $17 LIMIT 1), 
+            (SELECT code FROM country_lookup WHERE value = $18 LIMIT 1)
+        ) RETURNING *;
+    `;
+
+    // Swap 'data.date' with our newly managed 'validatedDate' variable
+    const values = [
+        systemId, validatedDate, data.provstate, data.city, data.summary, data.motive, data.imstat, data.cite1, data.cite2, data.intern_name, data.review_by,
+        data.country, data.region, data.attacktype1, data.targtype1, data.weaptype1, data.ternat, data.ternat2
+    ];
+
+    try {
+        const result = await pool.query(queryText, values);
+        res.status(201).json(result.rows[0]);
+    } catch (err) {
+        console.error("Database constraint validation error:", err);
+        res.status(500).json({ error: "Failed to create record entry due to structural mismatch." });
+    }
+});
 
 app.listen(PORT, () => {
     console.log(`🚀 Production-grade consolidated loop engine online on http://localhost:${PORT}`);
