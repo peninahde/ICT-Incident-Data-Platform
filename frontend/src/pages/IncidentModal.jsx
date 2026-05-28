@@ -13,6 +13,34 @@ export default function IncidentModal({
   // Local state to manage active inner tabs inside the popup
   const [activeTab, setActiveTab] = useState('context');
 
+  const [suggestions, setSuggestions] = useState([]);
+  const [activeDropdownField, setActiveDropdownField] = useState(null);
+  const [allOptionsCache, setAllOptionsCache] = useState({});
+
+  const handleFieldFocus = async (fieldId) => {
+    // Only fetch for specific codebook lookup types
+    const lookups = ['country', 'region', 'attacktype1', 'targtype1', 'weaptype1'];
+    if (!lookups.includes(fieldId)) return;
+
+    setActiveDropdownField(fieldId);
+
+    // If we already downloaded this list earlier, use the cache to avoid network lag
+    if (allOptionsCache[fieldId]) {
+      setSuggestions(allOptionsCache[fieldId]);
+      return;
+    }
+
+    try {
+      const response = await fetch(`http://localhost:5001/api/options/${fieldId}`);
+      if (response.ok) {
+        const list = await response.json(); // Array of strings from your DB
+        setAllOptionsCache(prev => ({ ...prev, [fieldId]: list }));
+        setSuggestions(list);
+      }
+    } catch (err) {
+      console.error("Failed fetching live autocomplete specs:", err);
+    }
+  };
   // If modal toggle is closed, don't mount or render anything to the screen
   if (!isOpen) return null;
 
@@ -50,29 +78,67 @@ export default function IncidentModal({
 
   // 🎛️ AUTOMATED FIELD ELEMENT GENERATOR
   const renderDynamicGridFields = (fieldSchema) => {
-    return fieldSchema.map((field) => (
-      <div key={field.id}>
-        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>
-          {field.label}
-        </label>
-        <input 
-          type={field.type} 
-          value={formData[field.id] || ''} 
-          disabled={!isEditing}
-          onChange={(e) => handleInputChange(field.id, e.target.value)}
-          style={{ 
-            width: '100%', 
-            padding: '0.5rem', 
-            border: '1px solid #cbd5e1', 
-            borderRadius: '6px', 
-            backgroundColor: !isEditing ? '#f8fafc' : '#ffffff', 
-            color: '#0f172a',
-            transition: 'background-color 0.15s ease',
-            outline: 'none'
-          }} 
-        />
-      </div>
-    ));
+    return fieldSchema.map((field) => {
+      // Filter list down live based on what the user has typed so far
+      const currentInputValue = formData[field.id] || '';
+      const filteredMatches = suggestions.filter(option => 
+        String(option).toLowerCase().includes(String(currentInputValue).toLowerCase())
+      );
+
+      return (
+        <div key={field.id} style={{ position: 'relative' }}>
+          <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>
+            {field.label}
+          </label>
+          <input 
+            type={field.type} 
+            value={currentInputValue} 
+            disabled={!isEditing}
+            onFocus={() => handleFieldFocus(field.id)}
+            onBlur={() => setTimeout(() => setActiveDropdownField(null), 200)} // Minor delay to allow click registration
+            onChange={(e) => {
+              handleInputChange(field.id, e.target.value);
+              setActiveDropdownField(field.id);
+            }}
+            style={{ 
+              width: '100%', 
+              padding: '0.5rem', 
+              border: '1px solid #cbd5e1', 
+              borderRadius: '6px', 
+              backgroundColor: !isEditing ? '#f8fafc' : '#ffffff', 
+              transition: 'background-color 0.15s ease',
+              outline: 'none',
+              boxSizing: 'border-box'
+            }} 
+          />
+
+          {/* 🥞 POPUP DROPDOWN MENU PANEL */}
+          {isEditing && activeDropdownField === field.id && filteredMatches.length > 0 && (
+            <div style={{ 
+              position: 'absolute', top: '100%', left: 0, width: '100%', 
+              backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', 
+              boxShadow: '0 4px 12px rgba(15,23,42,0.08)', maxHeight: '160px', 
+              overflowY: 'auto', zIndex: 5000, marginTop: '2px', boxSizing: 'border-box' 
+            }}>
+              {filteredMatches.map((option) => (
+                <div 
+                  key={option} 
+                  onMouseDown={() => {
+                    handleInputChange(field.id, String(option));
+                    setActiveDropdownField(null);
+                  }}
+                  style={{ padding: '0.5rem 0.75rem', fontSize: '0.8rem', color: '#334155', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                  onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
+                  onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                >
+                  {option}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    });
   };
 
   return (
@@ -91,8 +157,7 @@ export default function IncidentModal({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#112a5c', margin: 0 }}>
-                {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'Global Incident Specification Log'}
-              </h2>
+                {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'New Incident Intake Entry Specification'}              </h2>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.15rem 0.4rem', borderRadius: '4px', backgroundColor: isEditing ? '#fef3c7' : '#e2e8f0', color: isEditing ? '#b45309' : '#475569' }}>
                 {isEditing ? <Edit2 size={10} /> : <Lock size={10} />}
                 <span>{isEditing ? 'Editing Mode' : 'Read-Only Mode'}</span>
@@ -233,9 +298,26 @@ export default function IncidentModal({
                 </button>
                 <button 
                   type="button" 
-                  onClick={() => {
-                    console.log("Saving form specification update matrix:", formData);
-                    setIsEditing(false);
+                  onClick={async () => {
+                    try {
+                      const response = await fetch('http://localhost:5001/api/incidents', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(formData)
+                      });
+
+                      if (response.ok) {
+                        const newRecord = await response.json();
+                        console.log("Successfully saved new entry:", newRecord);
+                        setIsEditing(false);
+                        onClose(); // Close modal on success
+                        window.location.reload(); // Force grid refresh to show new row
+                      } else {
+                        console.error("Server validation failed handling intake mapping.");
+                      }
+                    } catch (err) {
+                      console.error("Network fault dispatching record payload:", err);
+                    }
                   }} 
                   style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: 'none', backgroundColor: '#166534', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
                 >
