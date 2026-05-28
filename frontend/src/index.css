@@ -52,18 +52,24 @@
 
 body {
   margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  border-inline: none;
   display: flex;
-  flex-direction: column;
+  flex-direction: column; /* Forces Header on top, content block on bottom */
   box-sizing: border-box;
+  overflow: hidden;
+  background-color: #f8fafc;
 }
 
 h1,

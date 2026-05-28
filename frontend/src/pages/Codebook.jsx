@@ -1,0 +1,1 @@
+export default function Codebook() { return <h1>Codebook Manager</h1> }

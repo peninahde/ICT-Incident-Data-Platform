@@ -1,13 +1,16 @@
 services:
+  # 1. POSTGRES DATABASE STORAGE ENGINE
   database:
     image: "postgres:latest"
+    container_name: iated_database
     ports:
       - "5432:5432"
     env_file:
       - .env
     volumes:
-      - ../db-data:/var/lib/postgresql/data
+      - ../db-data:/var/lib/postgresql
       - ./iated.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: unless-stopped
 
   backend:
     image: "node:18" 
@@ -22,6 +25,42 @@ services:
     depends_on:
       - database
   
+  # 2. REDIS: High-performance caching layer to ensure live map filters render with zero latency
+  redis:
+    image: redis:7-alpine
+    container_name: superset_cache
+    restart: unless-stopped
+    volumes:
+      - redis_cache_data:/data
+
+  # 3. APACHE SUPERSET: The self-service visualization engine for your client
+  superset:
+    image: apache/superset:latest
+    container_name: superset_analytics
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    # Overwrite the default container entry command to run our automation script on boot 👇
+    command: ["/bin/sh", "-c", "chmod +x /app/init-superset.sh && /app/init-superset.sh && superset run -p 8088 -h 0.0.0.0 --with-threads"]
+    environment:
+      - SUPERSET_SECRET_KEY=***REMOVED***
+      - SQLALCHEMY_DATABASE_URI=postgresql://user:pass@database:5432/iated
+      
+      # THE CORRECT UNLOCK MATRIX 👇
+      - ENABLE_CORS=True
+      - TALISMAN_ENABLED=False
+      - HTTP_HEADERS={"X-Frame-Options":"ALLOWALL"}
+      - SESSION_COOKIE_SAMESITE=None
+      - PUBLIC_ROLE_LIKE=Alpha
+    depends_on:
+      - database
+      - redis
+    volumes:
+      - superset_workspace_config:/app/superset_home
+      # MOUNT THE AUTOMATION SCRIPT INTO THE RUNTIME WINDOW 👇
+      - ./init-superset.sh:/app/init-superset.sh
+
+  # 4. FRONTEND APPLICATION DEV RUNTIME
   frontend:
     build:
       context: .
@@ -30,9 +69,12 @@ services:
       - "5173:5173"
     volumes:
       - ..:/app
-      # - /app/frontend/
     environment:
       - WATCHPACK_POLLING=true
-    # stdin_open: true
     depends_on:
       - database
+
+# GLOBAL VOLUMES DEFINITIONS MATRIX (Properly aligned to the left margin)
+volumes:
+  redis_cache_data:
+  superset_workspace_config:

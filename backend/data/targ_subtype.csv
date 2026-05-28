@@ -1,0 +1,112 @@
+target_type_code,subtype_code,value
+1,1,Gas/Oil/Electric
+1,2,Restaurant/Bar/Café
+1,3,Bank/Commerce
+1,4,Multinational Corporation
+1,5,Industrial/Textiles/Factory
+1,6,Medical/Pharmaceutical
+1,7,Retail/Grocery/Bakery
+1,8,Hotel/Resort
+1,9,Farm/Ranch
+1,10,Mining
+1,11,Entertainment/Cultural/Stadium/Casino
+1,12,Construction
+1,13,Private Security Company/Firm
+1,112,Legal Services
+2,14,Judge/Attorney/Court
+2,15,Politician or Political Party Movement/Meeting/Rally
+2,16,Royalty
+2,17,Head of State
+2,18,"Government Personnel (excluding police, military)"
+2,19,Election-related
+2,20,Intelligence
+2,21,Government Buildings/Facility/Office
+3,22,Police Building (Headquarters/Stations/School)
+3,24,Police Checkpoint
+3,25,Police Security Forces/Officers
+3,26,Prison/Jail
+4,27,Military Barracks/Base/Headquarters/Checkpost
+4,28,Military Recruiting Station/Academy
+4,29,Military Unit/Patrol/Convoy
+4,30,Military Weaponry
+4,31,Military Aircraft
+4,32,Military Maritime
+4,33,Non-combatant Personnel
+4,34,"Military Personnel (soldiers, troops, officers, forces)"
+4,35,Military Transportation/Vehicle (excluding convoys)
+4,36,Military Checkpoint
+4,37,North Atlantic Treaty Organization (NATO) Related
+4,39,Paramilitary
+5,40,Clinics
+5,41,Personnel
+6,42,Aircraft (not at an airport)
+6,43,Airline Officer/Personnel
+6,44,Airport
+7,45,"Diplomatic Personnel (outside of embassy, consulate)"
+7,46,Embassy/Consulate
+7,47,"International Organization (peacekeeper, aid agency, compound)"
+8,48,Teacher/Professor/Instructor
+8,49,School/University/Educational Building
+8,50,Other Personnel
+9,51,Food Supply
+9,52,Water Supply
+10,53,Newspaper Journalist/Staff/Facility
+10,54,Radio Journalist/Staff/Facility
+10,55,Television Journalist/Staff/Facility
+10,56,Other (including online news agencies)
+11,57,Civilian Maritime
+11,58,Commercial Maritime
+11,59,Oil Tanker
+11,60,Port
+12,61,Domestic NGO
+12,62,International NGO
+13,63,Ambulance
+13,64,Fire Fighter/Truck
+13,66,Demilitarized Zone (including Green Zone)
+14,65,Refugee (including Camps/IDP/Asylum Seekers)
+14,67,Unnamed Civilian/Unspecified
+14,68,Named Civilian
+14,69,Religion Identified
+14,70,Student
+14,71,Race/Ethnicity Identified
+14,72,Farmer
+14,73,Vehicles/Transportation
+14,74,Marketplace/Plaza/Square
+14,75,Village/City/Town/Suburb
+14,76,House/Apartment/Residence
+14,77,Laborer (General)/Occupation Identified
+14,78,"Procession/Gathering (funeral, wedding, birthday, religious)"
+14,79,"Public Areas (e.g., Public garden, parking lot, garage, beach, public buildings, camps)"
+14,80,Memorial/Cemetery/Monument
+14,81,Museum/Cultural Center/Cultural House
+14,82,Labor Union Related
+14,83,Protester
+14,84,Political Party Member/Rally
+14,113,Alleged Informant
+15,85,Religious Figure
+15,86,Place of Worship
+15,87,Affiliated Institution
+16,88,Radio
+16,89,Television
+16,90,Telephone/Telegraph
+16,91,Internet Infrastructure
+16,92,Multiple Telecommunications Targets
+17,93,Terrorist Organization
+17,94,Non-State Militia
+18,95,Tourism Travel Agency
+18,96,Tour Bus/Van
+18,97,Tourist
+18,98,Other Facility
+19,99,Bus (excluding tourist)
+19,100,Train/Train Tracks/Trolley
+19,101,Bus Station/Stop
+19,102,Subway
+19,103,Bridge/Car Tunnel
+19,104,Highway/Road/Toll/Traffic Signal
+19,105,Taxi/Rickshaw
+21,106,Gas
+21,107,Electricity
+21,108,Oil
+22,109,Party Official/Candidate/Other Personnel
+22,110,Party Office/Facility
+22,111,Rally
