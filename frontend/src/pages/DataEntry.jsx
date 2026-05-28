@@ -133,7 +133,7 @@ export default function DataEntry() {
       weapsubtype1: row.weapon_subtype || '', weaptype2: row.weaptype2 || '', weapsubtype2: row.weapsubtype2 || '',
       nkill: row.nkill || 0, nkillter: row.nkillter || 0, nwound: row.nwound || '', nwoundter: row.nwoundter || 0,
       terage: row.terage || '', tersex: row.terrorist_sex || '', countryres: row.countryres || '',
-      ternat: row.ternat || '', ternat2: row.ternat2 || '', marstat: row.marital_status || '',
+      ternat: row.nationality_name || '', ternat2: row.nationality_name2 || '', marstat: row.marital_status || '',
       imstat: row.immigration_status || '', crim: row.crim === 'Yes' ? 1 : 0, socmed: row.socmed === 'Yes' ? 1 : 0,
       announce: row.announce === 'Yes' ? 1 : 0, socmed_link: row.socmed_link || '',
       cite1: row.cite1 || '', cite2: row.cite2 || '', cite3: row.cite3 || '', helper: row.helper || '',
@@ -178,6 +178,64 @@ export default function DataEntry() {
     setFilterOptionSearch('');
   };
 
+  // 🗺️ DYNAMIC FIELD GRID ARCHITECTURE SCHEMAS
+  const contextFields = [
+    { id: 'date', label: 'Incident Date', type: 'text' },
+    { id: 'dayweek', label: 'Day of the week', type: 'text' },
+    { id: 'country', label: 'Country', type: 'text' },
+    { id: 'region', label: 'Region', type: 'text' },
+    { id: 'provstate', label: 'Province / State', type: 'text' },
+    { id: 'city', label: 'City', type: 'text' }
+  ];
+
+  const terroristFields = [
+    { id: 'terage', label: 'Terrorist Age', type: 'text' },
+    { id: 'tersex', label: 'Terrorist Sex', type: 'text' },
+    { id: 'ternat', label: 'Terrorist Nationality 1', type: 'text' },
+    { id: 'ternat2', label: 'Terrorist Nationality 2', type: 'text' }
+  ];
+
+  const targetFields = [
+    { id: 'targtype1', label: 'Primary Attack Target', type: 'text' },
+    { id: 'targsubtype1', label: 'Target Subtype', type: 'text' },
+    { id: 'weaptype1', label: 'Weapon Type', type: 'text' },
+    { id: 'weapsubtype1', label: 'Weapon Subtype', type: 'text' }
+  ];
+
+  // 🛠️ UNIVERSAL INPUT CHANGE HANDLER
+  const handleInputChange = (field, value) => {
+    setFormData(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  // 🎛️ AUTOMATED ROW GENERATION ENGINE
+  const renderDynamicGridFields = (fieldSchema) => {
+    return fieldSchema.map((field) => (
+      <div key={field.id}>
+        <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>
+          {field.label}
+        </label>
+        <input 
+          type={field.type} 
+          value={formData[field.id] || ''} 
+          disabled={!isEditing}
+          onChange={(e) => handleInputChange(field.id, e.target.value)}
+          style={{ 
+            width: '100%', 
+            padding: '0.5rem', 
+            border: '1px solid #cbd5e1', 
+            borderRadius: '6px', 
+            backgroundColor: !isEditing ? '#f8fafc' : '#ffffff', 
+            color: '#0f172a',
+            transition: 'background-color 0.15s ease'
+          }} 
+        />
+      </div>
+    ));
+  };
+  
   return (
     <div style={{ fontFamily: '"Inter", -apple-system, sans-serif', color: '#0f172a', height: '100%', width: '100%', boxSizing: 'border-box', position: 'relative' }}>
       
@@ -414,9 +472,9 @@ export default function DataEntry() {
                   <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#112a5c', margin: 0 }}>
                     {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'Global Incident Specification Log'}
                   </h2>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.15rem 0.4rem', borderRadius: '4px', backgroundColor: '#e2e8f0', color: '#475569' }}>
-                    <Lock size={10} />
-                    <span>Read-Only Mode</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.15rem 0.4rem', borderRadius: '4px', backgroundColor: isEditing ? '#fef3c7' : '#e2e8f0', color: isEditing ? '#b45309' : '#475569' }}>
+                    {isEditing ? <Edit2 size={10} /> : <Lock size={10} />}
+                    <span>{isEditing ? 'Editing Mode' : 'Read-Only Mode'}</span>
                   </span>
                 </div>
               </div>
@@ -439,14 +497,8 @@ export default function DataEntry() {
                 {activeTab === 'context' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                     
-                    {/* Standard 2-Column Metadata Grid */}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Incident Date</label><input type="text" value={formData.date ? formData.date.split('T')[0] : 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#f8fafc', color: '#0f172a' }} /></div>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Day of the week</label><input type="text" value={formData.dayweek || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#f8fafc', color: '#0f172a' }} /></div>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Country</label><input type="text" value={formData.country || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#f8fafc', color: '#0f172a' }} /></div>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Region</label><input type="text" value={formData.region || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#f8fafc', color: '#0f172a' }} /></div>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Province / State</label><input type="text" value={formData.provstate || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#f8fafc', color: '#0f172a' }} /></div>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>City</label><input type="text" value={formData.city || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: '#f8fafc', color: '#0f172a' }} /></div>
+                      {renderDynamicGridFields(contextFields)}
                     </div>
 
                     {/* NEW FULL-WIDTH SCROLLABLE SUMMARY BLOCK */}
@@ -454,22 +506,26 @@ export default function DataEntry() {
                       <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 700, color: '#112a5c', marginBottom: '0.4rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                         Incident Narrative Summary
                       </label>
-                      <div style={{ 
-                        width: '100%', 
-                        maxHeight: '160px', 
-                        overflowY: 'auto', 
-                        padding: '0.75rem 1rem', 
-                        border: '1px solid #cbd5e1', 
-                        borderRadius: '8px', 
-                        backgroundColor: '#f8fafc', 
-                        color: '#334155', 
-                        fontSize: '0.85rem', 
-                        lineHeight: '1.5',
-                        whiteSpace: 'pre-wrap',
-                        boxSizing: 'border-box'
-                      }}>
-                        {formData.summary || "No narrative historical summary registered for this specific entity logging instance."}
-                      </div>
+                      <textarea 
+                        value={formData.summary || ''} 
+                        disabled={!isEditing}
+                        onChange={(e) => handleInputChange('summary', e.target.value)}
+                        style={{ 
+                          width: '100%', 
+                          height: '140px', 
+                          padding: '0.75rem 1rem', 
+                          border: '1px solid #cbd5e1', 
+                          borderRadius: '8px', 
+                          backgroundColor: !isEditing ? '#f8fafc' : '#ffffff', 
+                          color: '#334155', 
+                          fontSize: '0.85rem', 
+                          lineHeight: '1.5',
+                          resize: 'none',
+                          fontFamily: 'inherit',
+                          outline: 'none',
+                          boxSizing: 'border-box'
+                        }}
+                      />
                     </div>
 
                   </div>
@@ -478,50 +534,91 @@ export default function DataEntry() {
                 {/* TAB 2: METRICS & CRITERIA */}
                 {activeTab === 'metrics' && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 1 </label><input type="text" value={formData.crit1 === 1 ? 'Yes' : 'No'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 2 </label><input type="text" value={formData.crit2 === 1 ? 'Yes' : 'No'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 3 </label><input type="text" value={formData.crit3 === 1 ? 'Yes' : 'No'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Success Status</label><input type="text" value={formData.success === 1 ? 'Success' : 'Failed'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Doubter Status</label><input type="text" value={formData.doubter || 'No Doubt'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div style={{ gridColumn: 'span 2' }}><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Motive Narrative</label><textarea value={formData.motive || 'No explicit motive documented.'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', minHeight: '60px', fontFamily: 'inherit', resize: 'none' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 1 </label><input type="text" value={formData.crit1 === 1 ? 'Yes' : 'No'} disabled={!isEditing} onChange={(e) => handleInputChange('crit1', e.target.value === 'Yes' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 2 </label><input type="text" value={formData.crit2 === 1 ? 'Yes' : 'No'} disabled={!isEditing} onChange={(e) => handleInputChange('crit2', e.target.value === 'Yes' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 3 </label><input type="text" value={formData.crit3 === 1 ? 'Yes' : 'No'} disabled={!isEditing} onChange={(e) => handleInputChange('crit3', e.target.value === 'Yes' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Success Status</label><input type="text" value={formData.success === 1 ? 'Success' : 'Failed'} disabled={!isEditing} onChange={(e) => handleInputChange('success', e.target.value === 'Success' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Doubter Status</label><input type="text" value={formData.doubter || ''} disabled={!isEditing} onChange={(e) => handleInputChange('doubter', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                    <div style={{ gridColumn: 'span 2' }}><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Motive Narrative</label><textarea value={formData.motive || ''} disabled={!isEditing} onChange={(e) => handleInputChange('motive', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', minHeight: '60px', fontFamily: 'inherit', resize: 'none', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
                   </div>
                 )}
 
                 {/* TAB 3: TERRORIST PROFILE */}
                 {activeTab === 'terrorist' && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Terrorist Age</label><input type="text" value={formData.terage || 'Unknown'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Terrorist Sex</label><input type="text" value={formData.tersex || 'Unknown'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Terrorist Nationality</label><input type="text" value={formData.ternat || 'Unknown'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Terrorist Immigration Status</label><input type="text" value={formData.imstat || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    {renderDynamicGridFields(terroristFields)}
+                    
+                    {/* Clean full-width row for status */}
+                    <div style={{ gridColumn: 'span 2' }}>
+                      <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Terrorist Immigration Status</label>
+                      <input type="text" value={formData.imstat || ''} disabled={!isEditing} onChange={(e) => handleInputChange('imstat', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff', color: '#0f172a' }} />
+                    </div>
                   </div>
                 )}
 
                 {/* TAB 4: TARGET & WEAPONRY */}
                 {activeTab === 'target' && (
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Primary Attack Target</label><input type="text" value={formData.targtype1 || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Target Subtype</label><input type="text" value={formData.targsubtype1 || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Weapon Type</label><input type="text" value={formData.weaptype1 || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Weapon Subtype</label><input type="text" value={formData.weapsubtype1 || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    {renderDynamicGridFields(targetFields)}
                   </div>
                 )}
 
                 {/* TAB 5: SOURCES & REVIEW */}
                 {activeTab === 'citations' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Primary Citation Source</label><input type="text" value={formData.cite1 || 'No Citation Provided'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Secondary Citation Source</label><input type="text" value={formData.cite2 || 'N/A'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Primary Citation Source</label><input type="text" value={formData.cite1 || ''} disabled={!isEditing} onChange={(e) => handleInputChange('cite1', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                    <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Secondary Citation Source</label><input type="text" value={formData.cite2 || ''} disabled={!isEditing} onChange={(e) => handleInputChange('cite2', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Processing Intern Name</label><input type="text" value={formData.intern_name || 'System Auto-Ingest'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
-                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Reviewer Auditor Identity</label><input type="text" value={formData.review_by || 'Pending Audit'} disabled style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px' }} /></div>
+                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Processing Intern Name</label><input type="text" value={formData.intern_name || ''} disabled={!isEditing} onChange={(e) => handleInputChange('intern_name', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                      <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Reviewer Auditor Identity</label><input type="text" value={formData.review_by || ''} disabled={!isEditing} onChange={(e) => handleInputChange('review_by', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
                     </div>
                   </div>
                 )}
 
               </div>
-              <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid #f1f5f9', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end' }}>
-                <button type="button" onClick={() => setIsModalOpen(false)} style={{ border: '1px solid #cbd5e1', backgroundColor: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600 }}>Close Window</button>
+              <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid #f1f5f9', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+                {!isEditing ? (
+                  <>
+                    {/* View Mode: Show Edit Button and Close Button */}
+                    <button 
+                      type="button" 
+                      onClick={() => setIsEditing(true)} 
+                      style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      <Edit2 size={14} />
+                      <span>Edit Entry</span>
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={() => setIsModalOpen(false)} 
+                      style={{ border: '1px solid #cbd5e1', backgroundColor: '#94a3b8', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Close Window
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {/* Edit Mode: Show Cancel & Save Controls */}
+                    <button 
+                      type="button" 
+                      onClick={() => setIsEditing(false)} 
+                      style={{ border: '1px solid #cbd5e1', backgroundColor: '#cbd5e1', color: '#334155', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={() => {
+                        console.log("Saving form specification:", formData);
+                        setIsEditing(false);
+                      }} 
+                      style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: 'none', backgroundColor: '#166534', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
+                    >
+                      <CheckCircle size={14} />
+                      <span>Save Changes</span>
+                    </button>
+                  </>
+                )}
               </div>
             </form>
           </div>
