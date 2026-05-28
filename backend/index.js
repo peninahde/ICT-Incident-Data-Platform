@@ -87,7 +87,7 @@ app.get('/api/incidents', async (req, res) => {
                 -- Codebook Translations
                 a.value AS attack_type, m.value AS marital_status, ims.value AS immigration_status, ts.value AS terrorist_sex,
                 c.value AS country_name, r.value AS region_name, tt.value AS target_type, tst.value AS target_subtype,
-                wt.value AS weapon_type, wst.value AS weapon_subtype,
+                wt.value AS weapon_type, wst.value AS weapon_subtype, n.value AS nationality_name, n2.value AS nationality_name2
 
                 -- Flag Translations
                 CASE WHEN i.success = 1 THEN 'Yes' ELSE 'No' END AS success,
@@ -104,8 +104,14 @@ app.get('/api/incidents', async (req, res) => {
             LEFT JOIN mar_stat_lookup m ON i.marstat = m.code
             LEFT JOIN im_stat_lookup ims ON i.imstat = ims.code
             LEFT JOIN ter_sex_lookup ts ON i.tersex = ts.code
+
             LEFT JOIN country_lookup c ON i.country = c.code
+            LEFT JOIN country_lookup n ON i.ternat = n.code
+            LEFT JOIN country_lookup n2 ON i.ternat2 = n2.code
+
+
             LEFT JOIN region_lookup r ON c.region_code = r.code
+
             LEFT JOIN targ_type_lookup tt ON i.targtype1 = tt.code
             LEFT JOIN targ_subtype_lookup tst ON i.targtype1 = tst.target_type_code AND i.targsubtype1 = tst.subtype_code
             LEFT JOIN weap_type_lookup wt ON i.weaptype1 = wt.code
@@ -129,6 +135,8 @@ app.get('/api/incidents', async (req, res) => {
             { param: 'soctype3', col: 'i.soctype3' },
             { param: 'nwound', col: 'i.nwound' },
             { param: 'terage', col: 'i.terage' },
+            { param: 'ternat', col: 'n.value' },
+            { param: 'ternat2', col: 'n2.value' },
             // Mapped Codebook Translations from Dropdowns
             { param: 'country', col: 'c.value' },
             { param: 'region', col: 'r.value' },
@@ -159,8 +167,6 @@ app.get('/api/incidents', async (req, res) => {
             { param: 'nkillter', col: 'i.nkillter' },
             { param: 'nwoundter', col: 'i.nwoundter' },
             { param: 'countryres', col: 'i.countryres' },
-            { param: 'ternat', col: 'i.ternat' },
-            { param: 'ternat2', col: 'i.ternat2' },
             { param: 'attacktype2', col: 'i.attacktype2' },
             { param: 'targtype2', col: 'i.targtype2' },
             { param: 'targsubtype2', col: 'i.targsubtype2' },
