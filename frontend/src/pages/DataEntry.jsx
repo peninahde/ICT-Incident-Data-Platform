@@ -1,11 +1,12 @@
 import { fetchFilteredGridData } from '../utils/api';
 import { useState, useMemo } from 'react';
-import { Search, Plus, X, Globe, Calendar, Shield, Users, Target, FileText, CheckCircle, SlidersHorizontal, Edit2, Lock, Check } from 'lucide-react';
+import { Search, Plus, X, SlidersHorizontal, Check } from 'lucide-react';
+// 👇 Link up your brand new modal component
+import IncidentModal from './IncidentModal';
 
 export default function DataEntry() {
   // Modal Popup Toggle & Internal Navigation States
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('context');
   const [isEditing, setIsEditing] = useState(false); 
   const [currentRecordId, setCurrentRecordId] = useState(null); 
 
@@ -144,6 +145,28 @@ export default function DataEntry() {
     setIsModalOpen(true);
   };
 
+  const handleAddRecordClick = () => {
+    // 1. Wipe out any text residues to initialize a clean slate
+    setFormData({
+      date: '', dayweek: '', country: '', region: '', provstate: '', city: '', summary: '',
+      crit1: 0, crit2: 0, crit3: 0, success: 1, doubter: '', polmov: '', motive: '',
+      attacktype1: '', attacktype2: '', targtype1: '', targsubtype1: '', targtype2: '', targsubtype2: '',
+      weaptype1: '', weapsubtype1: '', weaptype2: '', weapsubtype2: '',
+      nkill: 0, nkillter: 0, nwound: '', nwoundter: 0,
+      terage: '', tersex: '', countryres: '', ternat: '', ternat2: '', marstat: '', imstat: '',
+      crim: 0, socmed: 0, announce: 0, socmed_link: '',
+      cite1: '', cite2: '', cite3: '', helper: '', query: '',
+      intern_name: '', review_by: '', soctype1: '', soctype2: '', soctype3: ''
+    });
+    
+    // 2. Set record to null so the application knows this is an INSERT, not a PUT
+    setCurrentRecordId(null);
+    
+    // 3. Launch straight into active unlocked typing states
+    setIsEditing(true); 
+    setIsModalOpen(true);
+  };
+
   const handleColumnFilterToggle = async (columnName) => {
     setSelectedColumnFilters(prev => {
       const updated = { ...prev };
@@ -191,6 +214,7 @@ export default function DataEntry() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', position: 'relative' }}>
           <button 
             type="button"
+            onClick={handleAddRecordClick}
             style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#112a5c', color: '#ffffff', border: 'none', padding: '0.6rem 1.25rem', borderRadius: '8px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', boxShadow: '0 2px 4px rgba(17,42,92,0.15)', transition: 'background-color 0.1s', whiteSpace: 'nowrap' }}
           >
             <Plus size={16} strokeWidth={2.5} />
@@ -403,6 +427,7 @@ export default function DataEntry() {
         </div>
       </div>
 
+<<<<<<< HEAD
       {/* POPUP REVIEW FORM MODAL AT THE BOTTOM */}
       {isModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(15,23,42,0.4)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000 }}>
@@ -528,6 +553,18 @@ export default function DataEntry() {
           </div>
         </div>
       )}
+=======
+      {/* Clean, single-line Modal Hookup down here 👇 */}
+      <IncidentModal 
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        currentRecordId={currentRecordId}
+        formData={formData}
+        setFormData={setFormData}
+        isEditing={isEditing}
+        setIsEditing={setIsEditing}
+      />
+>>>>>>> frontend
     </div>
   );
 }
