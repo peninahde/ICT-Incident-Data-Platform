@@ -70,11 +70,10 @@ app.get('/api/options/:columnName', async (req, res) => {
     let queryText;
     if (lookupMap[columnName]) {
       queryText = `
-        SELECT DISTINCT l.value 
-        FROM iated_data i
-        JOIN ${lookupMap[columnName].table} l ON i.${columnName} = l.code
-        WHERE l.value IS NOT NULL
-        ORDER BY l.value ASC;
+        SELECT DISTINCT value 
+        FROM ${lookupMap[columnName].table}
+        WHERE value IS NOT NULL
+        ORDER BY value ASC;
       `;
     } else {
       queryText = `SELECT DISTINCT ${columnName} AS value FROM "iated_data" WHERE ${columnName} IS NOT NULL ORDER BY ${columnName} ASC;`;

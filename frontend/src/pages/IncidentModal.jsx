@@ -33,6 +33,17 @@ export default function IncidentModal({
     // If we already downloaded this list earlier, use the cache
     if (allOptionsCache[fieldId]) return;
 
+    const binaryFields = ['success', 'crit1', 'crit2', 'crit3', 'crim', 'socmed', 'announce'];
+    if (binaryFields.includes(fieldId)) {
+      setAllOptionsCache(prev => ({ ...prev, [fieldId]: ['Yes', 'No'] }));
+      return;
+    }
+    
+    if (fieldId === 'doubter') {
+      setAllOptionsCache(prev => ({ ...prev, [fieldId]: ['Doubt', 'Terrorism', 'Unknown'] }));
+      return;
+  }
+
     setIsFetching(true);
     try {
       const response = await fetch(`http://localhost:5001/api/options/${fieldId}`);
@@ -110,7 +121,6 @@ export default function IncidentModal({
     return fieldSchema.map((field) => {
       const fieldOptions = allOptionsCache[field.id] || [];
       const currentInputValue = formData[field.id] || '';
-      
       const safeSearchStr = String(currentInputValue).toLowerCase();
       
       const filteredMatches = fieldOptions.filter(option => 
@@ -164,9 +174,9 @@ export default function IncidentModal({
                 filteredMatches.map((option, index) => (
                   <div 
                     key={`${option}-${index}`} 
-                    // onMouseDown intercepts the click BEFORE the input box loses focus
                     onMouseDown={(e) => {
                       e.preventDefault(); 
+                      // 🌟 Save the text directly to the form
                       handleInputChange(field.id, String(option));
                       setActiveDropdownField(null);
                     }}
@@ -205,7 +215,7 @@ export default function IncidentModal({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#112a5c', margin: 0 }}>
-                {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'New Incident Intake Entry Specification'}
+                {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'New Incident Intake Form'}
               </h2>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.15rem 0.4rem', borderRadius: '4px', backgroundColor: isEditing ? '#fef3c7' : '#e2e8f0', color: isEditing ? '#b45309' : '#475569' }}>
                 {isEditing ? <Edit2 size={10} /> : <Lock size={10} />}
