@@ -80,16 +80,19 @@ export default function IncidentModal({
     { id: 'weaptype1', label: 'Primary Weapon Type', type: 'text' },
     { id: 'weaptype2', label: 'Secondary Weapon Type', type: 'text' },
     { id: 'weapsubtype1', label: 'Weapon Subtype 1', type: 'text' },
-    { id: 'weapsubtype1', label: 'Weapon Subtype 2', type: 'text' }
+    { id: 'weapsubtype2', label: 'Weapon Subtype 2', type: 'text' } // <-- TYPO FIXED HERE
   ];
 
   // Add these alongside your existing contextFields, terroristFields, etc.
   const metricFields = [
+    { id: 'success', label: 'Success Status', type: 'text' },
     { id: 'crit1', label: 'Criterion 1', type: 'text' },
     { id: 'crit2', label: 'Criterion 2', type: 'text' },
     { id: 'crit3', label: 'Criterion 3', type: 'text' },
-    { id: 'success', label: 'Success Status', type: 'text' },
-    { id: 'doubter', label: 'Doubter Status', type: 'text' }
+    { id: 'doubter', label: 'Doubter Status', type: 'text' },
+    { id: 'crim', label: 'Criminal Motive Suspected?', type: 'text' },
+    { id: 'socmed', label: 'Social Media Evidence?', type: 'text' },
+    { id: 'announce', label: 'Responsibility Announced?', type: 'text' }
   ];
 
   const citationFields = [

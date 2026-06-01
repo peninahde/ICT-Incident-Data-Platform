@@ -28,15 +28,15 @@ export default function DataEntry() {
 
   // Comprehensive Form State mapped to your exact SQL CREATE TABLE schema fields
   const [formData, setFormData] = useState({
-    date: '', dayweek: '', country: '', region: '', provstate: '', city: '', summary: '',
-    crit1: 0, crit2: 0, crit3: 0, success: 1, doubter: '', polmov: '', motive: '',
-    attacktype1: '', attacktype2: '', targtype1: '', targsubtype1: '', targtype2: '', targsubtype2: '',
-    weaptype1: '', weapsubtype1: '', weaptype2: '', weapsubtype2: '',
-    nkill: 0, nkillter: 0, nwound: '', nwoundter: 0,
-    terage: '', tersex: '', countryres: '', ternat: '', ternat2: '', marstat: '', imstat: '',
-    crim: 0, socmed: 0, announce: 0, socmed_link: '',
-    cite1: '', cite2: '', cite3: '', helper: '', query: '',
-    intern_name: '', review_by: '', soctype1: '', soctype2: '', soctype3: ''
+      date: '', dayweek: '', country: '', region: '', provstate: '', city: '', summary: '',
+      crit1: '', crit2: '', crit3: '', success: '', doubter: '', polmov: '', motive: '',
+      attacktype1: '', attacktype2: '', targtype1: '', targsubtype1: '', targtype2: '', targsubtype2: '',
+      weaptype1: '', weapsubtype1: '', weaptype2: '', weapsubtype2: '',
+      nkill: 0, nkillter: 0, nwound: '', nwoundter: 0,
+      terage: '', tersex: '', countryres: '', ternat: '', ternat2: '', marstat: '', imstat: '',
+      crim: '', socmed: '', announce: '', socmed_link: '',
+      cite1: '', cite2: '', cite3: '', helper: '', query: '',
+      intern_name: '', review_by: '', soctype1: '', soctype2: '', soctype3: ''
   });
 
   // 🗺️ TRANSLATION MATRIX: Maps raw database query keys to your exact specified labels
@@ -123,11 +123,11 @@ export default function DataEntry() {
     const displayDay = weekdayMap[String(row.dayweek)] || `Code (${row.dayweek || 'N/A'})`;
 
     setCurrentRecordId(row.incident_id);
-    setFormData({
+     setFormData({
       date: row.incident_date || '', dayweek: displayDay || '', country: row.country_name || '',
       region: row.region_name || '', provstate: row.provstate || '', city: row.city || '', 
-      summary: row.summary || '', crit1: row.crit1 === 'Yes' ? 1 : 0, crit2: row.crit2 === 'Yes' ? 1 : 0,
-      crit3: row.crit3 === 'Yes' ? 1 : 0, success: row.success === 'Yes' ? 1 : 0, doubter: row.doubter || '',
+      summary: row.summary || '', crit1: row.crit1 || '', crit2: row.crit2 || '',
+      crit3: row.crit3 || '', success: row.success || '', doubter: row.doubter || '',
       polmov: row.polmov || '', motive: row.motive || '', attacktype1: row.attack_type || '',
       attacktype2: row.attacktype2 || '', targtype1: row.target_type || '', targsubtype1: row.target_subtype || '',
       targtype2: row.targtype2 || '', targsubtype2: row.targsubtype2 || '', weaptype1: row.weapon_type || '',
@@ -135,8 +135,8 @@ export default function DataEntry() {
       nkill: row.nkill || 0, nkillter: row.nkillter || 0, nwound: row.nwound || '', nwoundter: row.nwoundter || 0,
       terage: row.terage || '', tersex: row.terrorist_sex || '', countryres: row.countryres || '',
       ternat: row.nationality_name || '', ternat2: row.nationality_name2 || '', marstat: row.marital_status || '',
-      imstat: row.immigration_status || '', crim: row.crim === 'Yes' ? 1 : 0, socmed: row.socmed === 'Yes' ? 1 : 0,
-      announce: row.announce === 'Yes' ? 1 : 0, socmed_link: row.socmed_link || '',
+      imstat: row.immigration_status || '', crim: row.crim || '', socmed: row.socmed || '',
+      announce: row.announce || '', socmed_link: row.socmed_link || '',
       cite1: row.cite1 || '', cite2: row.cite2 || '', cite3: row.cite3 || '', helper: row.helper || '',
       query: row.query || '', intern_name: row.intern_name || '', review_by: row.reviewer_name || '',
       soctype1: row.soctype1 || '', soctype2: row.soctype2 || '', soctype3: row.soctype3 || ''
@@ -147,17 +147,17 @@ export default function DataEntry() {
 
   const handleAddRecordClick = () => {
     // 1. Wipe out any text residues to initialize a clean slate
-    setFormData({
+  setFormData({
       date: '', dayweek: '', country: '', region: '', provstate: '', city: '', summary: '',
-      crit1: 0, crit2: 0, crit3: 0, success: 1, doubter: '', polmov: '', motive: '',
+      crit1: '', crit2: '', crit3: '', success: '', doubter: '', polmov: '', motive: '',
       attacktype1: '', attacktype2: '', targtype1: '', targsubtype1: '', targtype2: '', targsubtype2: '',
       weaptype1: '', weapsubtype1: '', weaptype2: '', weapsubtype2: '',
       nkill: 0, nkillter: 0, nwound: '', nwoundter: 0,
       terage: '', tersex: '', countryres: '', ternat: '', ternat2: '', marstat: '', imstat: '',
-      crim: 0, socmed: 0, announce: 0, socmed_link: '',
+      crim: '', socmed: '', announce: '', socmed_link: '',
       cite1: '', cite2: '', cite3: '', helper: '', query: '',
       intern_name: '', review_by: '', soctype1: '', soctype2: '', soctype3: ''
-    });
+  });
     
     // 2. Set record to null so the application knows this is an INSERT
     setCurrentRecordId(null);
