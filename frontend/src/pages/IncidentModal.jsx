@@ -19,7 +19,13 @@ export default function IncidentModal({
 
   const handleFieldFocus = async (fieldId) => {
     // Only fetch for specific codebook lookup types
-    const lookups = ['country', 'region', 'attacktype1', 'targtype1', 'weaptype1'];
+    const lookups = [
+      'country', 'region', 'provstate', 'city','attacktype1', 'attacktype2', 
+      'weaptype1', 'weaptype2', 'targtype1', 'targtype2',
+      'targsubtype1', 'targsubtype2', 'weapsubtype1', 'weapsubtype2',
+      'ternat', 'ternat2', 'crit1', 'crit2', 'crit3', 'success', 'doubter', 'imstat', 
+      'marstat'
+    ];
     if (!lookups.includes(fieldId)) return;
 
     setActiveDropdownField(fieldId);
@@ -58,14 +64,39 @@ export default function IncidentModal({
     { id: 'terage', label: 'Terrorist Age', type: 'text' },
     { id: 'tersex', label: 'Terrorist Sex', type: 'text' },
     { id: 'ternat', label: 'Terrorist Nationality 1', type: 'text' },
-    { id: 'ternat2', label: 'Terrorist Nationality 2', type: 'text' }
+    { id: 'ternat2', label: 'Terrorist Nationality 2', type: 'text' },
+    { id: 'imstat', label: 'Terrorist Immigration Status', type: 'text' },
+    { id: 'marstat', label: 'Terrorist Marital Status', type: 'text' },
+    { id: 'countryres', label: 'Terrorist Country of Residence', type: 'text' },
+    { id: 'nkillter', label: 'Number of Terrorists', type: 'text' },
+    { id: 'nwoundter', label: 'Number of Wounded Terrorists', type: 'text' },
   ];
 
   const targetFields = [
     { id: 'targtype1', label: 'Primary Attack Target', type: 'text' },
-    { id: 'targsubtype1', label: 'Target Subtype', type: 'text' },
-    { id: 'weaptype1', label: 'Weapon Type', type: 'text' },
-    { id: 'weapsubtype1', label: 'Weapon Subtype', type: 'text' }
+    { id: 'targtype2', label: 'Secondary Attack Target', type: 'text' },
+    { id: 'targsubtype1', label: 'Target Subtype 1', type: 'text' },
+    { id: 'targsubtype2', label: 'Target Subtype 2', type: 'text' },
+    { id: 'weaptype1', label: 'Primary Weapon Type', type: 'text' },
+    { id: 'weaptype2', label: 'Secondary Weapon Type', type: 'text' },
+    { id: 'weapsubtype1', label: 'Weapon Subtype 1', type: 'text' },
+    { id: 'weapsubtype1', label: 'Weapon Subtype 2', type: 'text' }
+  ];
+
+  // Add these alongside your existing contextFields, terroristFields, etc.
+  const metricFields = [
+    { id: 'crit1', label: 'Criterion 1', type: 'text' },
+    { id: 'crit2', label: 'Criterion 2', type: 'text' },
+    { id: 'crit3', label: 'Criterion 3', type: 'text' },
+    { id: 'success', label: 'Success Status', type: 'text' },
+    { id: 'doubter', label: 'Doubter Status', type: 'text' }
+  ];
+
+  const citationFields = [
+    { id: 'cite1', label: 'Primary Citation', type: 'text' },
+    { id: 'cite2', label: 'Secondary Citation', type: 'text' },
+    { id: 'intern_name', label: 'Intern Name', type: 'text' },
+    { id: 'review_by', label: 'Reviewer', type: 'text' }
   ];
 
   // 🛠️ UNIVERSAL INPUT CHANGE HANDLER
@@ -80,8 +111,9 @@ export default function IncidentModal({
   const renderDynamicGridFields = (fieldSchema) => {
     return fieldSchema.map((field) => {
       // Filter list down live based on what the user has typed so far
+      const fieldSuggestions = allOptionsCache[field.id] || [];
       const currentInputValue = formData[field.id] || '';
-      const filteredMatches = suggestions.filter(option => 
+      const filteredMatches = fieldSuggestions.filter(option => 
         String(option).toLowerCase().includes(String(currentInputValue).toLowerCase())
       );
 
@@ -225,12 +257,11 @@ export default function IncidentModal({
             {/* TAB 2: METRICS & CRITERIA */}
             {activeTab === 'metrics' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 1 </label><input type="text" value={formData.crit1 === 1 ? 'Yes' : 'No'} disabled={!isEditing} onChange={(e) => handleInputChange('crit1', e.target.value === 'Yes' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 2 </label><input type="text" value={formData.crit2 === 1 ? 'Yes' : 'No'} disabled={!isEditing} onChange={(e) => handleInputChange('crit2', e.target.value === 'Yes' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Criterion 3 </label><input type="text" value={formData.crit3 === 1 ? 'Yes' : 'No'} disabled={!isEditing} onChange={(e) => handleInputChange('crit3', e.target.value === 'Yes' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Success Status</label><input type="text" value={formData.success === 1 ? 'Success' : 'Failed'} disabled={!isEditing} onChange={(e) => handleInputChange('success', e.target.value === 'Success' ? 1 : 0)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Doubter Status</label><input type="text" value={formData.doubter || ''} disabled={!isEditing} onChange={(e) => handleInputChange('doubter', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                <div style={{ gridColumn: 'span 2' }}><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Motive Narrative</label><textarea value={formData.motive || ''} disabled={!isEditing} onChange={(e) => handleInputChange('motive', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', minHeight: '60px', fontFamily: 'inherit', resize: 'none', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
+                {renderDynamicGridFields(metricFields)}
+                <div style={{ gridColumn: 'span 2' }}>
+                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Motive Narrative</label>
+                  <textarea value={formData.motive || ''} disabled={!isEditing} onChange={(e) => handleInputChange('motive', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', minHeight: '60px', fontFamily: 'inherit', resize: 'none', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} />
+                </div>
               </div>
             )}
 
@@ -238,11 +269,6 @@ export default function IncidentModal({
             {activeTab === 'terrorist' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
                 {renderDynamicGridFields(terroristFields)}
-                
-                <div style={{ gridColumn: 'span 2' }}>
-                  <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Terrorist Immigration Status</label>
-                  <input type="text" value={formData.imstat || ''} disabled={!isEditing} onChange={(e) => handleInputChange('imstat', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff', color: '#0f172a' }} />
-                </div>
               </div>
             )}
 
@@ -255,13 +281,8 @@ export default function IncidentModal({
 
             {/* TAB 5: SOURCES & REVIEW */}
             {activeTab === 'citations' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Primary Citation Source</label><input type="text" value={formData.cite1 || ''} disabled={!isEditing} onChange={(e) => handleInputChange('cite1', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Secondary Citation Source</label><input type="text" value={formData.cite2 || ''} disabled={!isEditing} onChange={(e) => handleInputChange('cite2', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                  <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Processing Intern Name</label><input type="text" value={formData.intern_name || ''} disabled={!isEditing} onChange={(e) => handleInputChange('intern_name', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                  <div><label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>Reviewer Auditor Identity</label><input type="text" value={formData.review_by || ''} disabled={!isEditing} onChange={(e) => handleInputChange('review_by', e.target.value)} style={{ width: '100%', padding: '0.5rem', border: '1px solid #cbd5e1', borderRadius: '6px', backgroundColor: !isEditing ? '#f8fafc' : '#ffffff' }} /></div>
-                </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
+                {renderDynamicGridFields(citationFields)}
               </div>
             )}
 
