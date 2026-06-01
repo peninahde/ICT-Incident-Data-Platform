@@ -10,44 +10,45 @@ export default function IncidentModal({
   isEditing,
   setIsEditing
 }) {
-  // Local state to manage active inner tabs inside the popup
   const [activeTab, setActiveTab] = useState('context');
-
-  const [suggestions, setSuggestions] = useState([]);
   const [activeDropdownField, setActiveDropdownField] = useState(null);
   const [allOptionsCache, setAllOptionsCache] = useState({});
+  const [isFetching, setIsFetching] = useState(false);
 
   const handleFieldFocus = async (fieldId) => {
-    // Only fetch for specific codebook lookup types
+    // 🌍 THE MASTER UI WHITELIST: Every field here gets a dropdown menu!
     const lookups = [
-      'country', 'region', 'provstate', 'city','attacktype1', 'attacktype2', 
-      'weaptype1', 'weaptype2', 'targtype1', 'targtype2',
-      'targsubtype1', 'targsubtype2', 'weapsubtype1', 'weapsubtype2',
-      'ternat', 'ternat2', 'crit1', 'crit2', 'crit3', 'success', 'doubter', 'imstat', 
-      'marstat'
+      'country', 'region', 'provstate', 'city', 'countryres', 'ternat', 'ternat2',
+      'tersex', 'marstat', 'imstat',
+      'attacktype1', 'attacktype2', 
+      'targtype1', 'targtype2', 'targsubtype1', 'targsubtype2', 
+      'weaptype1', 'weaptype2', 'weapsubtype1', 'weapsubtype2',
+      'success', 'crit1', 'crit2', 'crit3', 'crim', 'socmed', 'announce', 'doubter'
     ];
+
     if (!lookups.includes(fieldId)) return;
 
     setActiveDropdownField(fieldId);
 
-    // If we already downloaded this list earlier, use the cache to avoid network lag
-    if (allOptionsCache[fieldId]) {
-      setSuggestions(allOptionsCache[fieldId]);
-      return;
-    }
+    // If we already downloaded this list earlier, use the cache
+    if (allOptionsCache[fieldId]) return;
 
+    setIsFetching(true);
     try {
       const response = await fetch(`http://localhost:5001/api/options/${fieldId}`);
       if (response.ok) {
-        const list = await response.json(); // Array of strings from your DB
+        const list = await response.json();
         setAllOptionsCache(prev => ({ ...prev, [fieldId]: list }));
-        setSuggestions(list);
+      } else {
+        console.error(`Backend rejected lookup for: ${fieldId}`);
       }
     } catch (err) {
-      console.error("Failed fetching live autocomplete specs:", err);
+      console.error(`Failed fetching options for ${fieldId}:`, err);
+    } finally {
+      setIsFetching(false);
     }
   };
-  // If modal toggle is closed, don't mount or render anything to the screen
+
   if (!isOpen) return null;
 
   // 🗺️ DYNAMIC FIELD GRID ARCHITECTURE SCHEMAS
@@ -60,30 +61,6 @@ export default function IncidentModal({
     { id: 'city', label: 'City', type: 'text' }
   ];
 
-  const terroristFields = [
-    { id: 'terage', label: 'Terrorist Age', type: 'text' },
-    { id: 'tersex', label: 'Terrorist Sex', type: 'text' },
-    { id: 'ternat', label: 'Terrorist Nationality 1', type: 'text' },
-    { id: 'ternat2', label: 'Terrorist Nationality 2', type: 'text' },
-    { id: 'imstat', label: 'Terrorist Immigration Status', type: 'text' },
-    { id: 'marstat', label: 'Terrorist Marital Status', type: 'text' },
-    { id: 'countryres', label: 'Terrorist Country of Residence', type: 'text' },
-    { id: 'nkillter', label: 'Number of Terrorists', type: 'text' },
-    { id: 'nwoundter', label: 'Number of Wounded Terrorists', type: 'text' },
-  ];
-
-  const targetFields = [
-    { id: 'targtype1', label: 'Primary Attack Target', type: 'text' },
-    { id: 'targtype2', label: 'Secondary Attack Target', type: 'text' },
-    { id: 'targsubtype1', label: 'Target Subtype 1', type: 'text' },
-    { id: 'targsubtype2', label: 'Target Subtype 2', type: 'text' },
-    { id: 'weaptype1', label: 'Primary Weapon Type', type: 'text' },
-    { id: 'weaptype2', label: 'Secondary Weapon Type', type: 'text' },
-    { id: 'weapsubtype1', label: 'Weapon Subtype 1', type: 'text' },
-    { id: 'weapsubtype2', label: 'Weapon Subtype 2', type: 'text' } // <-- TYPO FIXED HERE
-  ];
-
-  // Add these alongside your existing contextFields, terroristFields, etc.
   const metricFields = [
     { id: 'success', label: 'Success Status', type: 'text' },
     { id: 'crit1', label: 'Criterion 1', type: 'text' },
@@ -95,6 +72,29 @@ export default function IncidentModal({
     { id: 'announce', label: 'Responsibility Announced?', type: 'text' }
   ];
 
+  const terroristFields = [
+    { id: 'terage', label: 'Terrorist Age', type: 'text' },
+    { id: 'tersex', label: 'Terrorist Sex', type: 'text' },
+    { id: 'ternat', label: 'Terrorist Nationality 1', type: 'text' },
+    { id: 'ternat2', label: 'Terrorist Nationality 2', type: 'text' },
+    { id: 'imstat', label: 'Terrorist Immigration Status', type: 'text' },
+    { id: 'marstat', label: 'Terrorist Marital Status', type: 'text' },
+    { id: 'countryres', label: 'Terrorist Country of Residence', type: 'text' },
+    { id: 'nkillter', label: 'Number of Terrorists', type: 'text' },
+    { id: 'nwoundter', label: 'Number of Wounded Terrorists', type: 'text' }
+  ];
+
+  const targetFields = [
+    { id: 'targtype1', label: 'Primary Attack Target', type: 'text' },
+    { id: 'targtype2', label: 'Secondary Attack Target', type: 'text' },
+    { id: 'targsubtype1', label: 'Target Subtype 1', type: 'text' },
+    { id: 'targsubtype2', label: 'Target Subtype 2', type: 'text' },
+    { id: 'weaptype1', label: 'Primary Weapon Type', type: 'text' },
+    { id: 'weaptype2', label: 'Secondary Weapon Type', type: 'text' },
+    { id: 'weapsubtype1', label: 'Weapon Subtype 1', type: 'text' },
+    { id: 'weapsubtype2', label: 'Weapon Subtype 2', type: 'text' }
+  ];
+
   const citationFields = [
     { id: 'cite1', label: 'Primary Citation', type: 'text' },
     { id: 'cite2', label: 'Secondary Citation', type: 'text' },
@@ -102,23 +102,22 @@ export default function IncidentModal({
     { id: 'review_by', label: 'Reviewer', type: 'text' }
   ];
 
-  // 🛠️ UNIVERSAL INPUT CHANGE HANDLER
   const handleInputChange = (field, value) => {
-    setFormData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+    setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  // 🎛️ AUTOMATED FIELD ELEMENT GENERATOR
   const renderDynamicGridFields = (fieldSchema) => {
     return fieldSchema.map((field) => {
-      // Filter list down live based on what the user has typed so far
-      const fieldSuggestions = allOptionsCache[field.id] || [];
+      const fieldOptions = allOptionsCache[field.id] || [];
       const currentInputValue = formData[field.id] || '';
-      const filteredMatches = fieldSuggestions.filter(option => 
-        String(option).toLowerCase().includes(String(currentInputValue).toLowerCase())
+      
+      const safeSearchStr = String(currentInputValue).toLowerCase();
+      
+      const filteredMatches = fieldOptions.filter(option => 
+        String(option).toLowerCase().includes(safeSearchStr)
       );
+
+      const isDropdownOpen = isEditing && activeDropdownField === field.id;
 
       return (
         <div key={field.id} style={{ position: 'relative' }}>
@@ -130,7 +129,9 @@ export default function IncidentModal({
             value={currentInputValue} 
             disabled={!isEditing}
             onFocus={() => handleFieldFocus(field.id)}
-            onBlur={() => setTimeout(() => setActiveDropdownField(null), 200)} // Minor delay to allow click registration
+            // Fallback click trigger
+            onClick={() => handleFieldFocus(field.id)}
+            onBlur={() => setTimeout(() => setActiveDropdownField(null), 250)}
             onChange={(e) => {
               handleInputChange(field.id, e.target.value);
               setActiveDropdownField(field.id);
@@ -147,28 +148,40 @@ export default function IncidentModal({
             }} 
           />
 
-          {/* 🥞 POPUP DROPDOWN MENU PANEL */}
-          {isEditing && activeDropdownField === field.id && filteredMatches.length > 0 && (
+          {/* 🥞 BULLETPROOF POPUP DROPDOWN MENU */}
+          {isDropdownOpen && (
             <div style={{ 
               position: 'absolute', top: '100%', left: 0, width: '100%', 
               backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', 
-              boxShadow: '0 4px 12px rgba(15,23,42,0.08)', maxHeight: '160px', 
-              overflowY: 'auto', zIndex: 5000, marginTop: '2px', boxSizing: 'border-box' 
+              boxShadow: '0 10px 25px -5px rgba(15,23,42,0.2)', maxHeight: '200px', 
+              overflowY: 'auto', zIndex: 99999, marginTop: '4px', boxSizing: 'border-box' 
             }}>
-              {filteredMatches.map((option) => (
-                <div 
-                  key={option} 
-                  onMouseDown={() => {
-                    handleInputChange(field.id, String(option));
-                    setActiveDropdownField(null);
-                  }}
-                  style={{ padding: '0.5rem 0.75rem', fontSize: '0.8rem', color: '#334155', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
-                  onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
-                  onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
-                >
-                  {option}
+              {isFetching && !allOptionsCache[field.id] ? (
+                <div style={{ padding: '0.75rem', fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic', textAlign: 'center' }}>
+                  Loading options...
                 </div>
-              ))}
+              ) : filteredMatches.length > 0 ? (
+                filteredMatches.map((option, index) => (
+                  <div 
+                    key={`${option}-${index}`} 
+                    // onMouseDown intercepts the click BEFORE the input box loses focus
+                    onMouseDown={(e) => {
+                      e.preventDefault(); 
+                      handleInputChange(field.id, String(option));
+                      setActiveDropdownField(null);
+                    }}
+                    style={{ padding: '0.5rem 0.75rem', fontSize: '0.8rem', color: '#334155', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                    onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f1f5f9'}
+                    onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                  >
+                    {option}
+                  </div>
+                ))
+              ) : (
+                <div style={{ padding: '0.75rem', fontSize: '0.8rem', color: '#94a3b8', textAlign: 'center' }}>
+                  No matches found.
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -181,8 +194,8 @@ export default function IncidentModal({
       <style>{`
         input, textarea, select {
           color: #0f172a !important;
-          -webkit-text-fill-color: #0f172a !important; /* Fix for Chrome/Safari */
-          opacity: 1 !important; /* Fix for iOS/Firefox wash-out */
+          -webkit-text-fill-color: #0f172a !important; 
+          opacity: 1 !important; 
         }
       `}</style>
       <div style={{ backgroundColor: '#ffffff', width: '850px', maxWidth: '95%', height: '80vh', borderRadius: '16px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -192,7 +205,8 @@ export default function IncidentModal({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <h2 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#112a5c', margin: 0 }}>
-                {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'New Incident Intake Entry Specification'}              </h2>
+                {currentRecordId ? `Incident Review Profile — #${currentRecordId}` : 'New Incident Intake Entry Specification'}
+              </h2>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.15rem 0.4rem', borderRadius: '4px', backgroundColor: isEditing ? '#fef3c7' : '#e2e8f0', color: isEditing ? '#b45309' : '#475569' }}>
                 {isEditing ? <Edit2 size={10} /> : <Lock size={10} />}
                 <span>{isEditing ? 'Editing Mode' : 'Read-Only Mode'}</span>
@@ -222,7 +236,6 @@ export default function IncidentModal({
         <form style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', color: '#0f172a' }}>
           <div style={{ flex: 1, padding: '1.5rem', overflowY: 'auto', backgroundColor: '#fcfdfe' }}>
             
-            {/* TAB 1: GEOGRAPHY & CORE */}
             {activeTab === 'context' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
@@ -257,7 +270,6 @@ export default function IncidentModal({
               </div>
             )}
 
-            {/* TAB 2: METRICS & CRITERIA */}
             {activeTab === 'metrics' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
                 {renderDynamicGridFields(metricFields)}
@@ -268,21 +280,18 @@ export default function IncidentModal({
               </div>
             )}
 
-            {/* TAB 3: TERRORIST PROFILE */}
             {activeTab === 'terrorist' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
                 {renderDynamicGridFields(terroristFields)}
               </div>
             )}
 
-            {/* TAB 4: TARGET & WEAPONRY */}
             {activeTab === 'target' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
                 {renderDynamicGridFields(targetFields)}
               </div>
             )}
 
-            {/* TAB 5: SOURCES & REVIEW */}
             {activeTab === 'citations' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
                 {renderDynamicGridFields(citationFields)}
@@ -334,8 +343,8 @@ export default function IncidentModal({
                         const newRecord = await response.json();
                         console.log("Successfully saved new entry:", newRecord);
                         setIsEditing(false);
-                        onClose(); // Close modal on success
-                        window.location.reload(); // Force grid refresh to show new row
+                        onClose(); 
+                        window.location.reload(); 
                       } else {
                         console.error("Server validation failed handling intake mapping.");
                       }
