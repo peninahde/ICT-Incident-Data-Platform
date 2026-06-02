@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 const csv = require('fast-csv');
-require('dotenv').config();
+require('dotenv').config({ path: path.join(__dirname, '../.devcontainer/.env') });
 
 // Connect using your existing environment variables
 const client = new Client({

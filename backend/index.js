@@ -21,6 +21,11 @@ pool.connect((err, client, release) => {
     release();
 });
 
+app.use((req, res, next) => {
+    console.log(`DEBUG: Received request for ${req.method} ${req.url}`);
+    next();
+});
+
 // 1️⃣ DYNAMIC LOOKUP ENDPOINT
 app.get('/api/options/:columnName', async (req, res) => {
   const { columnName } = req.params;
@@ -89,7 +94,10 @@ app.get('/api/options/:columnName', async (req, res) => {
 
 // 2️⃣ MAIN INCIDENTS GRID & SEARCH ENDPOINT
 app.get('/api/incidents', async (req, res) => {
+    //console.log("ROUTE HIT: Attempting to query database...");
     try {
+        //const client = await pool.connect(); 
+        //console.log("CLIENT CONNECTED!");
         const { search } = req.query;
 
         let queryText = `
@@ -226,10 +234,14 @@ app.get('/api/incidents', async (req, res) => {
 
         const result = await pool.query(queryText, queryParams);
         res.json(result.rows);
+        //const result = await client.query(queryText, queryParams);
+        //client.release();
+        //res.json(result.rows);
 
     } catch (err) {
-        console.error("Consolidated Search Engine Failure:", err.message);
-        res.status(500).json({ error: "Query engine loop failure." });
+        //console.error("Consolidated Search Engine Failure:", err.message);
+        console.error("DEBUG ERROR:", err);
+        res.status(500).json({ error: err.message });
     }
 });
 
@@ -325,6 +337,6 @@ app.post('/api/incidents', async (req, res) => {
     }
 });
 
-app.listen(PORT, () => {
-    console.log(`🚀 Production-grade consolidated loop engine online on http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`🚀 Production-grade consolidated loop engine online on http://0.0.0.0:${PORT}`);
 });
