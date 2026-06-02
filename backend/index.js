@@ -26,69 +26,49 @@ app.use((req, res, next) => {
     next();
 });
 
-// 1️⃣ DYNAMIC LOOKUP ENDPOINT
+// Dedicated endpoint for intake form dropdowns (flags only)
+app.get('/api/flags/:columnName', (req, res) => {
+  const { columnName } = req.params;
+  const yesNoFlags = ['success','crit1','crit2','crit3','crim','socmed','announce'];
+  if (yesNoFlags.includes(columnName)) 
+    return res.json([{ code: 1, value: 'Yes' }, { code: 0, value: 'No' }]);
+  if (columnName === 'doubter') 
+    return res.json([{ code: '1', value: 'Doubt' }, { code: '0', value: 'Terrorism' }, { code: '99', value: 'Unknown' }]);
+  return res.status(404).json({ error: 'Not a flag column' });
+});
+
 app.get('/api/options/:columnName', async (req, res) => {
   const { columnName } = req.params;
+  console.log(`>>> HIT /api/options/${columnName}`); // proof this route is running
 
-  // 🌟 FAST-TRACK TRANSLATIONS: If it's a binary flag, skip the DB and just send the text options!
-  const yesNoFlags = ['success', 'crit1', 'crit2', 'crit3', 'crim', 'socmed', 'announce'];
-  if (yesNoFlags.includes(columnName)) {
-      return res.json(['Yes', 'No']);
-  }
-  if (columnName === 'doubter') {
-      return res.json(['Doubt', 'Terrorism', 'Unknown']);
-  }
-
-  const lookupMap = {
-      'country': { table: 'country_lookup', col: 'value' },
-      'region': { table: 'region_lookup', col: 'value' },
-      'attacktype1': { table: 'attack_type_lookup', col: 'value' },
-      'targtype1': { table: 'targ_type_lookup', col: 'value' },
-      'targtype2': { table: 'targ_type_lookup', col: 'value' },
-      'weaptype1': { table: 'weap_type_lookup', col: 'value' },
-      'weaptype2': { table: 'weap_type_lookup', col: 'value' },
-      'targsubtype1': { table: 'targ_subtype_lookup', col: 'value' },
-      'targsubtype2': { table: 'targ_subtype_lookup', col: 'value' },
-      'weapsubtype1': { table: 'weap_subtype_lookup', col: 'value' },
-      'weapsubtype2': { table: 'weap_subtype_lookup', col: 'value' },
-      'ternat': { table: 'country_lookup', col: 'value' },
-      'ternat2': { table: 'country_lookup', col: 'value' },
-      'imstat': { table: 'im_stat_lookup', col: 'value' },
-      'marstat': { table: 'mar_stat_lookup', col: 'value' },
-      'countryres': { table: 'country_lookup', col: 'value' },
-      'tersex': { table: 'ter_sex_lookup', col: 'value' }
+  const tableMap = {
+    'country':      'country_lookup',
+    'region':       'region_lookup',
+    'attacktype1':  'attack_type_lookup',
+    'attacktype2':  'attack_type_lookup',
+    'targtype1':    'targ_type_lookup',
+    'targtype2':    'targ_type_lookup',
+    'weaptype1':    'weap_type_lookup',
+    'weaptype2':    'weap_type_lookup',
+    'targsubtype1': 'targ_subtype_lookup',
+    'targsubtype2': 'targ_subtype_lookup',
+    'weapsubtype1': 'weap_subtype_lookup',
+    'weapsubtype2': 'weap_subtype_lookup',
+    'imstat':       'im_stat_lookup',
+    'marstat':      'mar_stat_lookup',
+    'tersex':       'ter_sex_lookup',
   };
 
-  const allowedColumns = [
-    'country', 'region', 'provstate', 'city','attacktype1', 'attacktype2', 
-    'weaptype1', 'weaptype2', 'targtype1', 'targtype2',
-    'targsubtype1', 'targsubtype2', 'weapsubtype1', 'weapsubtype2',
-    'ternat', 'ternat2', 'crit1', 'crit2', 'crit3', 'success', 'doubter', 'imstat', 
-    'marstat', 'countryres', 'tersex', 'crim', 'socmed', 'announce'
-  ];
+    const tableName = tableMap[columnName];
+    if (!tableName) return res.status(404).json({ error: 'Table not found' });
 
-  if (!allowedColumns.includes(columnName)) {
-    return res.status(400).json({ error: "Invalid lookup column request matrix" });
-  }
-
-  try {
-    let queryText;
-    if (lookupMap[columnName]) {
-      queryText = `
-        SELECT DISTINCT value 
-        FROM ${lookupMap[columnName].table}
-        WHERE value IS NOT NULL
-        ORDER BY value ASC;
-      `;
-    } else {
-      queryText = `SELECT DISTINCT ${columnName} AS value FROM "iated_data" WHERE ${columnName} IS NOT NULL ORDER BY ${columnName} ASC;`;
-    }
-    
-    const result = await pool.query(queryText);
-    res.json(result.rows.map(row => row.value));
-  } catch (error) {
-    console.error(`Lookup failure for ${columnName}:`, error);
-    res.status(500).json({ error: "Lookup failure" });
+    try {
+    const result = await pool.query(`SELECT * FROM ${tableName} ORDER BY 1 ASC`);
+    console.log(`>>> FIRST ROW:`, result.rows[0]); // show exactly what pg returns
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Codebook fetch failed:', err);
+    res.status(500).json({ error: 'Failed to fetch table data' });
   }
 });
 

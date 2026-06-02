@@ -201,7 +201,8 @@ export default function DataEntry() {
   };
 
   return (
-    <div style={{ fontFamily: '"Inter", -apple-system, sans-serif', color: '#0f172a', height: '100%', width: '100%', boxSizing: 'border-box', position: 'relative' }}>
+    <div style={{ fontFamily: '"Inter", -apple-system, sans-serif', color: '#0f172a', height: '100%', width: '100%', boxSizing: 'border-box', position: 'relative', paddingBottom: 'var(--footer-spacer)',
+      overflowY: 'auto' }}>
       
       {/* HEADER SECTION */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', marginBottom: '1.5rem', marginTop: '1rem' }}>
