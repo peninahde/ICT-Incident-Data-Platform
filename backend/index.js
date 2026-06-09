@@ -317,6 +317,48 @@ app.post('/api/incidents', async (req, res) => {
     }
 });
 
+// SUPERSET GUEST TOKEN ENDPOINT
+app.get('/api/superset/guest-token', async (req, res) => {
+  const { dashboardId } = req.query;
+  if (!dashboardId) return res.status(400).json({ error: 'dashboardId is required' });
+
+  try {
+    const loginRes = await fetch('http://superset_analytics:8088/api/v1/security/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'admin',
+        password: process.env.SUPERSET_ADMIN_PASSWORD,
+        provider: 'db',
+        refresh: true
+      })
+    });
+    const loginData = await loginRes.json();
+    console.log('LOGIN RESPONSE:', JSON.stringify(loginData));
+    const { access_token } = loginData;
+
+    const guestRes = await fetch('http://superset_analytics:8088/api/v1/security/guest_token/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${access_token}`
+      },
+      body: JSON.stringify({
+        user: { username: 'guest', first_name: 'Guest', last_name: 'User' },
+        resources: [{ type: 'dashboard', id: dashboardId }],
+        rls: []
+      })
+    });
+    const guestData = await guestRes.json();
+    console.log('GUEST TOKEN RESPONSE:', JSON.stringify(guestData));
+    const { token } = guestData;
+    res.json({ token });
+  } catch (err) {
+    console.error('Superset guest token error:', err);
+    res.status(500).json({ error: 'Failed to get guest token' });
+  }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 Production-grade consolidated loop engine online on http://0.0.0.0:${PORT}`);
 });

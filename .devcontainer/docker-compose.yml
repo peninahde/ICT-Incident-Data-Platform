@@ -11,6 +11,11 @@ services:
       - ../db-data:/var/lib/postgresql
       - ./iated.sql:/docker-entrypoint-initdb.d/init.sql
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iated"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   backend:
     image: "node:18" 
@@ -23,7 +28,8 @@ services:
       - .env
     command: node index.js
     depends_on:
-      - database
+      database:
+        condition: service_healthy
   
   # 2. REDIS: High-performance caching layer to ensure live map filters render with zero latency
   redis:
@@ -35,7 +41,9 @@ services:
 
   # 3. APACHE SUPERSET: The self-service visualization engine for your client
   superset:
-    image: apache/superset:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.superset
     container_name: superset_analytics
     restart: unless-stopped
     ports:
@@ -44,21 +52,20 @@ services:
     command: ["/bin/sh", "-c", "chmod +x /app/init-superset.sh && /app/init-superset.sh && superset run -p 8088 -h 0.0.0.0 --with-threads"]
     environment:
       - SUPERSET_SECRET_KEY=***REMOVED***
-      - SQLALCHEMY_DATABASE_URI=postgresql://user:pass@database:5432/iated
-      
-      # THE CORRECT UNLOCK MATRIX 👇
+      - SQLALCHEMY_DATABASE_URI=postgresql+psycopg2://iated:***REMOVED***@database:5432/iated
       - ENABLE_CORS=True
       - TALISMAN_ENABLED=False
       - HTTP_HEADERS={"X-Frame-Options":"ALLOWALL"}
       - SESSION_COOKIE_SAMESITE=None
       - PUBLIC_ROLE_LIKE=Alpha
+      - SUPERSET_FEATURE_EMBEDDED_SUPERSET=true
     depends_on:
       - database
       - redis
     volumes:
       - superset_workspace_config:/app/superset_home
       # MOUNT THE AUTOMATION SCRIPT INTO THE RUNTIME WINDOW 👇
-      - ./init-superset.sh:/app/init-superset.sh
+      - ../init-superset.sh:/app/init-superset.sh
 
   # 4. FRONTEND APPLICATION DEV RUNTIME
   frontend:
