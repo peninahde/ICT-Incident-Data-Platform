@@ -53,6 +53,7 @@ services:
     environment:
       - SUPERSET_SECRET_KEY=***REMOVED***
       - SQLALCHEMY_DATABASE_URI=postgresql+psycopg2://iated:***REMOVED***@database:5432/iated
+      - SUPERSET_CONFIG_PATH=/app/superset_home/superset_config.py
       - ENABLE_CORS=True
       - TALISMAN_ENABLED=False
       - HTTP_HEADERS={"X-Frame-Options":"ALLOWALL"}

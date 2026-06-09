@@ -55,24 +55,6 @@ export default function Header({ toggleSidebar, isSidebarOpen }) {
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <div style={{
-            width: showSearch ? '240px' : '0px',
-            opacity: showSearch ? 1 : 0,
-            overflow: 'hidden',
-            transition: 'width 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.15s'
-          }}>
-            <input 
-              type="text" 
-              /* CHANGE SEARCH PLACEHOLDER TEXT HERE */
-              placeholder="Search dataset records..." 
-              style={{ backgroundColor: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: '4px', padding: '0.35rem 0.75rem', color: '#ffffff', fontSize: '0.85rem', width: '100%', outline: 'none', fontFamily: '"Inter", sans-serif' }}
-            />
-          </div>
-          <button onClick={() => setShowSearch(!showSearch)} style={{ background: 'none', border: 'none', color: '#e2e8f0', cursor: 'pointer' }}>
-            <Search size={18} />
-          </button>
-        </div>
         
         {/* CHANGE ADMIN TEXT STATE HERE */}
         <div style={{ fontSize: '0.85rem', color: '#e2e8f0', borderLeft: '1px solid rgba(255,255,255,0.15)', paddingLeft: '1.5rem', fontFamily: '"Inter", sans-serif' }}>

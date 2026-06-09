@@ -48,7 +48,7 @@ export default function DataEntry() {
     targtype1: "Target Type 1", targsubtype1: "Target Subtype 1", targtype2: "Target Type 2",
     targsubtype2: "Target Subtype 2", weaptype1: "Weapon Type 1", weapsubtype1: "Weapon Subtype 1",
     weaptype2: "Weapon Type 2", weapsubtype2: "Weapon Subtype 2", nkill: "Numer of kills",
-    nkillter: "Numer of killers", nwound: "Number of dounded", nwoundter: "Number of wounded terrorists",
+    nkillter: "Numer of killers", nwound: "Number of wounded", nwoundter: "Number of wounded terrorists",
     terage: "Terrorist age", tersex: "Terrorist sex", countryres: "Terrorist country of residence",
     ternat: "Terrorist nationality 1", ternat2: "Terrorist nationality 2", marstat: "Terrorist marital status",
     imstat: "Terrorist immigration status", crim: "Terrorist criminal record", socmed: "Terrorist social media",
@@ -61,13 +61,22 @@ export default function DataEntry() {
     date: "date",
     success: "binary", crit1: "binary", crit2: "binary", crit3: "binary", 
     crim: "binary", socmed: "binary", announce: "binary", doubter: "binary",
-    country: "suggest", region: "suggest", attacktype1: "suggest", attacktype2: "suggest",
-    weaptype1: "suggest", weaptype2: "suggest", targtype1: "suggest"
+    // All codebook-backed fields get searchable dropdown
+    country: "suggest", region: "suggest",
+    attacktype1: "suggest", attacktype2: "suggest",
+    targtype1: "suggest", targtype2: "suggest",
+    targsubtype1: "suggest", targsubtype2: "suggest",
+    weaptype1: "suggest", weaptype2: "suggest",
+    weapsubtype1: "suggest", weapsubtype2: "suggest",
+    ternat: "suggest", ternat2: "suggest",
+    countryres: "suggest", tersex: "suggest",
+    marstat: "suggest", imstat: "suggest",
+    dayweek: "suggest",
   }), []);
 
   // 🔄 EXCLUSION ENGINE
   const filterableColumns = useMemo(() => {
-    const forbiddenColumns = ['summary', 'cite1', 'cite2', 'cite3', 'socmed_link', 'id'];
+    const forbiddenColumns = ['summary', 'cite1', 'cite2', 'cite3', 'socmed_link', 'id', 'query'];
     return Object.keys(formData)
       .filter(key => !forbiddenColumns.includes(key))
       .sort();
@@ -133,7 +142,7 @@ export default function DataEntry() {
       targtype2: row.targtype2 || '', targsubtype2: row.targsubtype2 || '', weaptype1: row.weapon_type || '',
       weapsubtype1: row.weapon_subtype || '', weaptype2: row.weaptype2 || '', weapsubtype2: row.weapsubtype2 || '',
       nkill: row.nkill || 0, nkillter: row.nkillter || 0, nwound: row.nwound || '', nwoundter: row.nwoundter || 0,
-      terage: row.terage || '', tersex: row.terrorist_sex || '', countryres: row.countryres || '',
+      terage: row.terage || '', tersex: row.terrorist_sex || '', countryres: row.countryres_name || '',
       ternat: row.nationality_name || '', ternat2: row.nationality_name2 || '', marstat: row.marital_status || '',
       imstat: row.immigration_status || '', crim: row.crim || '', socmed: row.socmed || '',
       announce: row.announce || '', socmed_link: row.socmed_link || '',
@@ -180,10 +189,23 @@ export default function DataEntry() {
 
     if (columnTypes[columnName] === 'suggest' && !dynamicSuggestions[columnName]) {
       try {
-        const response = await fetch(`http://localhost:5001/api/options/${columnName}`);
-        if (response.ok) {
-          const list = await response.json();
-          setDynamicSuggestions(prev => ({ ...prev, [columnName]: list }));
+        // Some fields share a codebook endpoint with another field
+        const endpointAlias = {
+          ternat: 'country', ternat2: 'country', countryres: 'country',
+          attacktype2: 'attacktype1', targtype2: 'targtype1',
+          weaptype2: 'weaptype1', targsubtype2: 'targsubtype1', weapsubtype2: 'weapsubtype1',
+        };
+        if (columnName === 'dayweek') {
+          setDynamicSuggestions(prev => ({ ...prev, dayweek: ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday','Unknown'] }));
+        } else {
+          const endpoint = endpointAlias[columnName] || columnName;
+          const response = await fetch(`http://localhost:5001/api/options/${endpoint}`);
+          if (response.ok) {
+            const list = await response.json();
+            // Extract .value strings — API returns [{code, value}, ...]
+            const values = list.map(item => (typeof item === 'object' && item.value !== undefined) ? item.value : String(item));
+            setDynamicSuggestions(prev => ({ ...prev, [columnName]: values }));
+          }
         }
       } catch (err) {
         console.error("Failed loading options lists:", err);
@@ -230,14 +252,14 @@ export default function DataEntry() {
             <span>Filter {Object.keys(selectedColumnFilters).length > 0 && `(${Object.keys(selectedColumnFilters).length})`}</span>
           </button>
 
-          <div style={{ position: 'relative', width: '300px' }}>
-            <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-            <input 
+          <div style={{ position: 'relative', flexShrink: 0 }}>
+            <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
+            <input
               type="text"
-              placeholder="Search active data grid..."
+              placeholder="Search records..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ width: '100%', padding: '0.55rem 0.75rem 0.55rem 2.25rem', fontSize: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '8px', outline: 'none', fontFamily: '"Inter", sans-serif', backgroundColor: '#ffffff', boxSizing: 'border-box' }}
+              style={{ width: '260px', padding: '0.55rem 0.75rem 0.55rem 2.25rem', fontSize: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '8px', outline: 'none', fontFamily: '"Inter", sans-serif', backgroundColor: '#ffffff', boxSizing: 'border-box', color: '#0f172a' }}
             />
           </div>
 

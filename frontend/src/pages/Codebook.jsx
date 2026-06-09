@@ -42,7 +42,7 @@ const Codebook = () => {
             <div key={book.id} style={{ padding: '24px', border: '1px solid #e2e8f0', borderRadius: '12px', backgroundColor: '#ffffff' }}>
               <h2 style={{ fontSize: '1.1rem', marginBottom: '1.5rem', color: '#0f172a'}}>{book.name}</h2>
               <button 
-                onClick={() => navigate(`/codebook/${book.id}`)}
+                onClick={() => navigate(`/codebook/${book.id}?name=${encodeURIComponent(book.name)}`)}
                 style={{ backgroundColor: '#112a5c', color: '#ffffff', width: '100%', padding: '0.75rem', borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: 600 }}
               >
                 Manage Entries
@@ -64,7 +64,7 @@ const Codebook = () => {
                 <tr key={book.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                   <td style={{ padding: '1rem', fontWeight: 600 }}>{book.name}</td>
                   <td style={{ padding: '1rem', textAlign: 'right' }}>
-                    <button onClick={() => navigate(`/codebook/${book.id}`)} style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: 'none', backgroundColor: '#112a5c', cursor: 'pointer' }}>Manage</button>
+                    <button onClick={() => navigate(`/codebook/${book.id}?name=${encodeURIComponent(book.name)}`)} style={{ padding: '0.5rem 1rem', borderRadius: '6px', border: 'none', backgroundColor: '#112a5c', cursor: 'pointer' }}>Manage</button>
                   </td>
                 </tr>
               ))}

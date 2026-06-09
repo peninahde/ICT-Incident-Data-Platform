@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { embedDashboard } from '@superset-ui/embedded-sdk';
-import { RotateCcw, ExternalLink } from 'lucide-react';
 
 // Get the dashboard UUID from Superset: Dashboards → ⋯ → Embed dashboard
 const DASHBOARD_ID = '76b99acf-0641-458d-834a-641325dfb359';
@@ -9,7 +8,6 @@ const BACKEND_URL = 'http://localhost:5001';
 
 export default function DashboardWorkspace() {
   const containerRef = useRef(null);
-  const [embedKey, setEmbedKey] = useState(0);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -43,31 +41,26 @@ export default function DashboardWorkspace() {
 
     mount();
     return () => { cancelled = true; };
-  }, [embedKey]);
+  }, []);
+
+  // Force the superset iframe to fill its container
+  const iframeStyle = `
+    div[id^="superset-embedded-"] iframe {
+      width: 100% !important;
+      height: 100% !important;
+      min-height: calc(100vh - 120px) !important;
+    }
+  `;
 
   return (
     <div style={{ fontFamily: '"Inter", sans-serif', color: '#0f172a', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <style>{iframeStyle}</style>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', marginTop: '1rem' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, margin: 0 }}>IATED Dashboard</h1>
           <p style={{ margin: '0.2rem 0 0 0', color: '#64748b', fontSize: '0.85rem' }}>
             Live data visualizations
           </p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button
-            onClick={() => setEmbedKey(k => k + 1)}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: '#fff', border: '1px solid #e2e8f0', padding: '0.55rem 1rem', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
-          >
-            <RotateCcw size={14} /> Reset
-          </button>
-          <a
-            href={`${SUPERSET_URL}/superset/dashboard/${DASHBOARD_ID}/`}
-            target="_blank" rel="noreferrer"
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: '#112a5c', color: '#fff', textDecoration: 'none', padding: '0.55rem 1rem', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 600 }}
-          >
-            Open in Superset <ExternalLink size={14} />
-          </a>
         </div>
       </div>
 
@@ -79,7 +72,7 @@ export default function DashboardWorkspace() {
 
       <div
         ref={containerRef}
-        style={{ flex: 1, borderRadius: '16px', overflow: 'hidden', border: '1px solid #e2e8f0', minHeight: '650px' }}
+        style={{ flex: 1, borderRadius: '16px', overflow: 'hidden', border: '1px solid #e2e8f0', minHeight: 'calc(100vh - 120px)' }}
       />
     </div>
   );

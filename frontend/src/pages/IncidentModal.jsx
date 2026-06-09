@@ -14,11 +14,12 @@ export default function IncidentModal({
   const [activeDropdownField, setActiveDropdownField] = useState(null);
   const [allOptionsCache, setAllOptionsCache] = useState({});
   const [isFetching, setIsFetching] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const handleFieldFocus = async (fieldId) => {
     // 🌍 THE MASTER UI WHITELIST: Every field here gets a dropdown menu!
     const lookups = [
-      'country', 'region', 'provstate', 'city', 'countryres', 'ternat', 'ternat2',
+      'country', 'region', 'provstate', 'city', 'countryres', 'ternat', 'ternat2', 'dayweek',
       'tersex', 'marstat', 'imstat',
       'attacktype1', 'attacktype2', 
       'targtype1', 'targtype2', 'targsubtype1', 'targsubtype2', 
@@ -34,6 +35,10 @@ export default function IncidentModal({
     if (allOptionsCache[fieldId]) return;
 
     const binaryFields = ['success', 'crit1', 'crit2', 'crit3', 'crim', 'socmed', 'announce'];
+    if (fieldId === 'dayweek') {
+      setAllOptionsCache(prev => ({ ...prev, dayweek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday', 'Unknown'] }));
+      return;
+    }
     if (binaryFields.includes(fieldId)) {
       setAllOptionsCache(prev => ({ ...prev, [fieldId]: ['Yes', 'No'] }));
       return;
@@ -44,15 +49,36 @@ export default function IncidentModal({
       return;
   }
 
+    // Fields that share another field's codebook endpoint
+    const endpointAlias = {
+      'ternat': 'country', 'ternat2': 'country', 'countryres': 'country',
+      'attacktype2': 'attacktype1', 'targtype2': 'targtype1',
+      'weaptype2': 'weaptype1', 'targsubtype2': 'targsubtype1', 'weapsubtype2': 'weapsubtype1',
+    };
+
+    // Free-text fields: fetch distinct existing values from DB to help with consistency
+    const freeTextFields = ['provstate', 'city'];
+
     setIsFetching(true);
     try {
-      const response = await fetch(`http://localhost:5001/api/options/${fieldId}`);
-      if (response.ok) {
-        const list = await response.json();
-        setAllOptionsCache(prev => ({ ...prev, [fieldId]: list }));
+      let values = [];
+      if (freeTextFields.includes(fieldId)) {
+        const response = await fetch(`http://localhost:5001/api/distinct/${fieldId}`);
+        if (response.ok) {
+          const list = await response.json();
+          values = list.map(item => String(item)).filter(Boolean);
+        }
       } else {
-        console.error(`Backend rejected lookup for: ${fieldId}`);
+        const endpoint = endpointAlias[fieldId] || fieldId;
+        const response = await fetch(`http://localhost:5001/api/options/${endpoint}`);
+        if (response.ok) {
+          const list = await response.json();
+          values = list.map(item => (typeof item === 'object' && item.value !== undefined) ? item.value : String(item));
+        } else {
+          console.error(`Backend rejected lookup for: ${fieldId}`);
+        }
       }
+      setAllOptionsCache(prev => ({ ...prev, [fieldId]: values }));
     } catch (err) {
       console.error(`Failed fetching options for ${fieldId}:`, err);
     } finally {
@@ -64,7 +90,7 @@ export default function IncidentModal({
 
   // 🗺️ DYNAMIC FIELD GRID ARCHITECTURE SCHEMAS
   const contextFields = [
-    { id: 'date', label: 'Incident Date', type: 'text' },
+    { id: 'date', label: 'Incident Date', type: 'date_input' },
     { id: 'dayweek', label: 'Day of the week', type: 'text' },
     { id: 'country', label: 'Country', type: 'text' },
     { id: 'region', label: 'Region', type: 'text' },
@@ -129,22 +155,76 @@ export default function IncidentModal({
 
       const isDropdownOpen = isEditing && activeDropdownField === field.id;
 
+      // Define which fields are true codebook lookups (show admin warning when no match)
+      const codebookFields = [
+        'country', 'region', 'countryres', 'ternat', 'ternat2',
+        'tersex', 'marstat', 'imstat',
+        'attacktype1', 'attacktype2',
+        'targtype1', 'targtype2', 'targsubtype1', 'targsubtype2',
+        'weaptype1', 'weaptype2', 'weapsubtype1', 'weapsubtype2',
+        'success', 'crit1', 'crit2', 'crit3', 'crim', 'socmed', 'announce', 'doubter', 'dayweek'
+      ];
+      const isCodebookField = codebookFields.includes(field.id);
+
+      // Date validation helper
+      const isValidDate = (str) => {
+        if (!str || str.length < 8) return false;
+        const parts = str.split('/');
+        if (parts.length !== 3) return false;
+        const [dd, mm, yyyy] = parts;
+        if (!dd || !mm || !yyyy || yyyy.length !== 4) return false;
+        const d = new Date(`${yyyy}-${mm}-${dd}`);
+        return !isNaN(d.getTime());
+      };
+
+      if (field.type === 'date_input') {
+        const dateError = isEditing && currentInputValue && !isValidDate(currentInputValue);
+        return (
+          <div key={field.id}>
+            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>
+              {field.label}
+            </label>
+            <input
+              type="text"
+              value={currentInputValue}
+              disabled={!isEditing}
+              placeholder="DD/MM/YYYY"
+              onChange={(e) => handleInputChange(field.id, e.target.value)}
+              style={{
+                width: '100%', padding: '0.5rem',
+                border: `1px solid ${dateError ? '#ef4444' : '#cbd5e1'}`,
+                borderRadius: '6px',
+                backgroundColor: !isEditing ? '#f8fafc' : '#ffffff',
+                outline: 'none', boxSizing: 'border-box',
+                color: currentInputValue ? '#0f172a' : '#94a3b8'
+              }}
+            />
+            {dateError && (
+              <div style={{ fontSize: '0.72rem', color: '#ef4444', marginTop: '0.25rem' }}>
+                Please use DD/MM/YYYY format (e.g. 03/10/2019)
+              </div>
+            )}
+          </div>
+        );
+      }
+
       return (
         <div key={field.id} style={{ position: 'relative' }}>
           <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: '#475569', marginBottom: '0.4rem' }}>
             {field.label}
           </label>
           <input 
-            type={field.type} 
+            type="text"
             value={currentInputValue} 
             disabled={!isEditing}
             onFocus={() => handleFieldFocus(field.id)}
-            // Fallback click trigger
             onClick={() => handleFieldFocus(field.id)}
             onBlur={() => setTimeout(() => setActiveDropdownField(null), 250)}
             onChange={(e) => {
               handleInputChange(field.id, e.target.value);
-              setActiveDropdownField(field.id);
+              if (isCodebookField || ['provstate','city'].includes(field.id)) {
+                setActiveDropdownField(field.id);
+              }
             }}
             style={{ 
               width: '100%', 
@@ -187,9 +267,18 @@ export default function IncidentModal({
                     {option}
                   </div>
                 ))
-              ) : (
-                <div style={{ padding: '0.75rem', fontSize: '0.8rem', color: '#94a3b8', textAlign: 'center' }}>
-                  No matches found.
+              ) : currentInputValue.length === 0 ? null : (
+                <div style={{ padding: '0.75rem', fontSize: '0.8rem', textAlign: 'center' }}>
+                  {['provstate', 'city'].includes(field.id) ? (
+                    <span style={{ color: '#64748b', fontStyle: 'italic' }}>No existing match — your entry will be saved as typed</span>
+                  ) : (
+                    <div>
+                      <div style={{ color: '#94a3b8', marginBottom: '0.4rem' }}>No matches in codebook.</div>
+                      <div style={{ color: '#b45309', fontWeight: 600, fontSize: '0.75rem', backgroundColor: '#fef3c7', padding: '0.4rem 0.6rem', borderRadius: '4px', border: '1px solid #fde68a' }}>
+                        ⚠️ New values must be added to the codebook by an admin first.
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -311,64 +400,125 @@ export default function IncidentModal({
           </div>
 
           {/* DOCK ACTION CONTROL CONTROLS FOOTER */}
-          <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid #f1f5f9', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-            {!isEditing ? (
-              <>
-                <button 
-                  type="button" 
-                  onClick={() => setIsEditing(true)} 
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  <Edit2 size={14} />
-                  <span>Edit Entry</span>
-                </button>
-                <button 
-                  type="button" 
-                  onClick={onClose} 
-                  style={{ border: '1px solid #cbd5e1', backgroundColor: '#94a3b8', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  Close Window
-                </button>
-              </>
-            ) : (
-              <>
-                <button 
-                  type="button" 
-                  onClick={() => setIsEditing(false)} 
-                  style={{ border: '1px solid #cbd5e1', backgroundColor: '#cbd5e1', color: '#334155', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="button" 
-                  onClick={async () => {
-                    try {
-                      const response = await fetch('http://localhost:5001/api/incidents', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(formData)
-                      });
+          <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid #f1f5f9', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+            {/* DELETE — only show for existing records in read-only mode */}
+            <div>
+              {currentRecordId && !isEditing && (
+                confirmDelete ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span style={{ fontSize: '0.8rem', color: '#991b1b', fontWeight: 600 }}>Delete this record?</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await fetch(`http://localhost:5001/api/incidents/${currentRecordId}`, { method: 'DELETE' });
+                          if (res.ok) { onClose(); window.location.reload(); }
+                          else console.error("Delete failed");
+                        } catch (err) { console.error("Delete error:", err); }
+                      }}
+                      style={{ border: 'none', backgroundColor: '#dc2626', color: '#fff', padding: '0.4rem 0.85rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Yes, Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      style={{ border: '1px solid #cbd5e1', backgroundColor: '#fff', color: '#334155', padding: '0.4rem 0.85rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    style={{ border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', padding: '0.5rem 1rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    🗑 Delete Record
+                  </button>
+                )
+              )}
+            </div>
 
-                      if (response.ok) {
-                        const newRecord = await response.json();
-                        console.log("Successfully saved new entry:", newRecord);
-                        setIsEditing(false);
-                        onClose(); 
-                        window.location.reload(); 
-                      } else {
-                        console.error("Server validation failed handling intake mapping.");
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              {!isEditing ? (
+                <>
+                  <button 
+                    type="button" 
+                    onClick={() => setIsEditing(true)} 
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    <Edit2 size={14} />
+                    <span>Edit Entry</span>
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={onClose} 
+                    style={{ border: '1px solid #cbd5e1', backgroundColor: '#94a3b8', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    Close Window
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button 
+                    type="button" 
+                    onClick={() => { setIsEditing(false); setConfirmDelete(false); }} 
+                    style={{ border: '1px solid #cbd5e1', backgroundColor: '#cbd5e1', color: '#334155', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={async () => {
+                      try {
+                        // Use PUT for existing records, POST for new ones
+                        const isNew = !currentRecordId;
+                        const url = isNew
+                          ? 'http://localhost:5001/api/incidents'
+                          : `http://localhost:5001/api/incidents/${currentRecordId}`;
+                        const method = isNew ? 'POST' : 'PUT';
+
+                        // Convert DD/MM/YYYY → YYYY-MM-DD for backend
+                        let submittable = { ...formData };
+                        if (submittable.date && submittable.date.includes('/')) {
+                          const parts = submittable.date.split('/');
+                          if (parts.length === 3) {
+                            submittable.date = `${parts[2]}-${parts[1]}-${parts[0]}`;
+                          }
+                        }
+                        // Convert dayweek display name → number
+                        const dayMap = { 'Monday': '1', 'Tuesday': '2', 'Wednesday': '3', 'Thursday': '4', 'Friday': '5', 'Saturday': '6', 'Sunday': '7', 'Unknown': '0' };
+                        if (submittable.dayweek && dayMap[submittable.dayweek]) {
+                          submittable.dayweek = dayMap[submittable.dayweek];
+                        }
+                        const response = await fetch(url, {
+                          method,
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify(submittable)
+                        });
+
+                        if (response.ok) {
+                          setIsEditing(false);
+                          onClose(); 
+                          window.location.reload(); 
+                        } else {
+                          const err = await response.json();
+                          console.error("Save failed:", err);
+                          alert(`Save failed: ${err.error || 'Unknown error'}`);
+                        }
+                      } catch (err) {
+                        console.error("Network fault dispatching record payload:", err);
                       }
-                    } catch (err) {
-                      console.error("Network fault dispatching record payload:", err);
-                    }
-                  }} 
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: 'none', backgroundColor: '#166534', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
-                >
-                  <CheckCircle size={14} />
-                  <span>Save Changes</span>
-                </button>
-              </>
-            )}
+                    }} 
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', border: 'none', backgroundColor: '#166534', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}
+                  >
+                    <CheckCircle size={14} />
+                    <span>{currentRecordId ? 'Save Changes' : 'Create Record'}</span>
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </form>
       </div>

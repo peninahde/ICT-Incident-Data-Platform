@@ -63,12 +63,38 @@ app.get('/api/options/:columnName', async (req, res) => {
     if (!tableName) return res.status(404).json({ error: 'Table not found' });
 
     try {
+    // Normalize: always return rows with 'code' and 'value' keys for frontend consistency
     const result = await pool.query(`SELECT * FROM ${tableName} ORDER BY 1 ASC`);
-    console.log(`>>> FIRST ROW:`, result.rows[0]); // show exactly what pg returns
-    res.json(result.rows);
+    const rows = result.rows.map(row => {
+      const keys = Object.keys(row);
+      // If first column isn't already named 'code', alias it
+      if (keys.length >= 2 && keys[0] !== 'code') {
+        return { code: row[keys[0]], value: row[keys[1]] };
+      }
+      return row;
+    });
+    console.log(`>>> FIRST ROW:`, rows[0]);
+    res.json(rows);
   } catch (err) {
     console.error('Codebook fetch failed:', err);
     res.status(500).json({ error: 'Failed to fetch table data' });
+  }
+});
+
+
+// DISTINCT VALUES ENDPOINT: for free-text fields like provstate/city — helps with consistency
+app.get('/api/distinct/:columnName', async (req, res) => {
+  const { columnName } = req.params;
+  const allowed = ['provstate', 'city', 'polmov'];
+  if (!allowed.includes(columnName)) return res.status(404).json({ error: 'Column not allowed' });
+  try {
+    const result = await pool.query(
+      `SELECT DISTINCT "${columnName}" FROM iated_data WHERE "${columnName}" IS NOT NULL AND "${columnName}" != '' ORDER BY "${columnName}" ASC LIMIT 200`
+    );
+    res.json(result.rows.map(r => r[columnName]));
+  } catch (err) {
+    console.error('Distinct fetch failed:', err);
+    res.status(500).json({ error: 'Failed to fetch distinct values' });
   }
 });
 
@@ -90,7 +116,7 @@ app.get('/api/incidents', async (req, res) => {
                 -- Codebook Translations
                 a.value AS attack_type, a2.value AS attacktype2, 
                 m.value AS marital_status, ims.value AS immigration_status, ts.value AS terrorist_sex,
-                c.value AS country_name, cr.value AS countryres, r.value AS region_name, 
+                c.value AS country_name, cr.value AS countryres_name, r.value AS region_name, 
                 tt.value AS target_type, tt2.value AS targtype2, 
                 tst.value AS target_subtype, tst2.value AS targsubtype2, 
                 wt.value AS weapon_type, wt2.value AS weaptype2, 
@@ -115,7 +141,7 @@ app.get('/api/incidents', async (req, res) => {
             LEFT JOIN country_lookup n ON i.ternat = n.code
             LEFT JOIN country_lookup n2 ON i.ternat2 = n2.code
             LEFT JOIN country_lookup cr ON i.countryres = cr.code
-            LEFT JOIN region_lookup r ON c.region_code = r.code
+            LEFT JOIN region_lookup r ON i.region = r.code
             LEFT JOIN attack_type_lookup a ON i.attacktype1 = a.code
             LEFT JOIN attack_type_lookup a2 ON i.attacktype2 = a2.code
             LEFT JOIN targ_type_lookup tt ON i.targtype1 = tt.code
@@ -130,6 +156,19 @@ app.get('/api/incidents', async (req, res) => {
 
         let whereClauses = [];
         let queryParams = [];
+
+        // Generic omni-search across key text columns
+        if (req.query.search && req.query.search.trim() !== '') {
+            queryParams.push(`%${req.query.search.trim()}%`);
+            const p = queryParams.length;
+            whereClauses.push(`(
+                i.city ILIKE $${p} OR i.provstate ILIKE $${p} OR i.summary ILIKE $${p} OR
+                i.motive ILIKE $${p} OR i.polmov ILIKE $${p} OR i."ID" ILIKE $${p} OR
+                c.value ILIKE $${p} OR r.value ILIKE $${p} OR
+                n.value ILIKE $${p} OR n2.value ILIKE $${p} OR
+                a.value ILIKE $${p} OR tt.value ILIKE $${p} OR wt.value ILIKE $${p}
+            )`);
+        }
 
         const textFilters = [
             { param: 'id', col: 'i."ID"' },
@@ -228,7 +267,22 @@ app.get('/api/incidents', async (req, res) => {
 // 3️⃣ INTAKE SAVE ENDPOINT
 app.post('/api/incidents', async (req, res) => {
     const data = req.body;
-    const systemId = new Date().toISOString().slice(0,10).replace(/-/g,'') + String(Math.floor(1000 + Math.random() * 9000));
+    // Generate sequential daily ID: YYYYMMDD + zero-padded sequence (e.g. 202610030001)
+    let systemId;
+    {
+        const now = new Date();
+        const yyyy = now.getFullYear();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        const datePrefix = `${yyyy}${mm}${dd}`;
+        // Count how many entries already exist for today to get the next sequence number
+        const countRes = await pool.query(
+            `SELECT COUNT(*) FROM "iated_data" WHERE "ID" LIKE $1`,
+            [datePrefix + '%']
+        );
+        const seq = String(parseInt(countRes.rows[0].count) + 1).padStart(4, '0');
+        systemId = datePrefix + seq;
+    }
 
     let validatedDate = null;
     if (data.date && data.date.trim() !== '') {
@@ -247,7 +301,7 @@ app.post('/api/incidents', async (req, res) => {
 
     const queryText = `
         INSERT INTO "iated_data" (
-            "ID", "date", "provstate", "city", "summary", "motive", "cite1", "cite2", "intern_name", "review_by",
+            "ID", "date", "provstate", "city", "summary", "motive", "cite1", "cite2", "Intern Name", "Review by",
             
             -- Binary Flags
             "crit1", "crit2", "crit3", "success", "doubter",
@@ -293,19 +347,24 @@ app.post('/api/incidents', async (req, res) => {
     `;
 
     const values = [
-        systemId, validatedDate, data.provstate, data.city, data.summary, data.motive, data.cite1, data.cite2, data.intern_name, data.review_by,
+        systemId, validatedDate, data.provstate || null, data.city || null,
+        data.summary || null, data.motive || null, data.cite1 || null, data.cite2 || null,
+        data.intern_name || null, data.review_by || null,
         
         // Use the parsers to safely turn "Yes"/"No" back into 1/0
-        parseYesNo(data.crit1), parseYesNo(data.crit2), parseYesNo(data.crit3), parseYesNo(data.success), parseDoubter(data.doubter), 
+        parseYesNo(data.crit1), parseYesNo(data.crit2), parseYesNo(data.crit3),
+        parseYesNo(data.success), parseDoubter(data.doubter), 
         parseYesNo(data.crim), parseYesNo(data.socmed), parseYesNo(data.announce),
         
-        data.imstat, data.country, data.region, data.countryres, data.ternat, data.ternat2, 
-        data.tersex, data.marstat, 
-        data.attacktype1, data.attacktype2, 
-        data.targtype1, data.targtype2, 
-        data.weaptype1, data.weaptype2,
-        data.targsubtype1, data.targsubtype2,
-        data.weapsubtype1, data.weapsubtype2
+        // Pass display values — backend subqueries look up the numeric code
+        data.imstat || null, data.country || null, data.region || null,
+        data.countryres || null, data.ternat || null, data.ternat2 || null, 
+        data.tersex || null, data.marstat || null, 
+        data.attacktype1 || null, data.attacktype2 || null, 
+        data.targtype1 || null, data.targtype2 || null, 
+        data.weaptype1 || null, data.weaptype2 || null,
+        data.targsubtype1 || null, data.targsubtype2 || null,
+        data.weapsubtype1 || null, data.weapsubtype2 || null
     ];
 
     try {
@@ -357,6 +416,93 @@ app.get('/api/superset/guest-token', async (req, res) => {
     console.error('Superset guest token error:', err);
     res.status(500).json({ error: 'Failed to get guest token' });
   }
+});
+
+
+// 4️⃣ UPDATE INCIDENT ENDPOINT
+app.put('/api/incidents/:id', async (req, res) => {
+    const { id } = req.params;
+    const data = req.body;
+
+    let validatedDate = null;
+    if (data.date && data.date.trim() !== '') {
+        const parsedDate = new Date(data.date);
+        if (!isNaN(parsedDate.getTime())) {
+            const year = parsedDate.getFullYear();
+            const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+            const day = String(parsedDate.getDate()).padStart(2, '0');
+            validatedDate = `${year}-${month}-${day}`;
+        }
+    }
+
+    const parseYesNo = (val) => val === 'Yes' ? 1 : (val === 'No' ? 0 : null);
+    const parseDoubter = (val) => val === 'Doubt' ? '1' : (val === 'Terrorism' ? '0' : null);
+
+    const queryText = `
+        UPDATE "iated_data" SET
+            "date" = $1, "provstate" = $2, "city" = $3, "summary" = $4, "motive" = $5,
+            "cite1" = $6, "cite2" = $7, "Intern Name" = $8, "Review by" = $9,
+            "crit1" = $10, "crit2" = $11, "crit3" = $12, "success" = $13, "doubter" = $14,
+            "crim" = $15, "socmed" = $16, "announce" = $17,
+            "imstat" = (SELECT code FROM im_stat_lookup WHERE value = $18 LIMIT 1),
+            "country" = (SELECT code FROM country_lookup WHERE value = $19 LIMIT 1),
+            "region" = (SELECT code FROM region_lookup WHERE value = $20 LIMIT 1),
+            "countryres" = (SELECT code FROM country_lookup WHERE value = $21 LIMIT 1),
+            "ternat" = (SELECT code FROM country_lookup WHERE value = $22 LIMIT 1),
+            "ternat2" = (SELECT code FROM country_lookup WHERE value = $23 LIMIT 1),
+            "tersex" = (SELECT code FROM ter_sex_lookup WHERE value = $24 LIMIT 1),
+            "marstat" = (SELECT code FROM mar_stat_lookup WHERE value = $25 LIMIT 1),
+            "attacktype1" = (SELECT code FROM attack_type_lookup WHERE value = $26 LIMIT 1),
+            "attacktype2" = (SELECT code FROM attack_type_lookup WHERE value = $27 LIMIT 1),
+            "targtype1" = (SELECT code FROM targ_type_lookup WHERE value = $28 LIMIT 1),
+            "targtype2" = (SELECT code FROM targ_type_lookup WHERE value = $29 LIMIT 1),
+            "weaptype1" = (SELECT code FROM weap_type_lookup WHERE value = $30 LIMIT 1),
+            "weaptype2" = (SELECT code FROM weap_type_lookup WHERE value = $31 LIMIT 1),
+            "targsubtype1" = (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $32 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $28 LIMIT 1) LIMIT 1),
+            "targsubtype2" = (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $33 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $29 LIMIT 1) LIMIT 1),
+            "weapsubtype1" = (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $34 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $30 LIMIT 1) LIMIT 1),
+            "weapsubtype2" = (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $35 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $31 LIMIT 1) LIMIT 1)
+        WHERE "ID" = $36
+        RETURNING *;
+    `;
+
+    const values = [
+        validatedDate, data.provstate, data.city, data.summary, data.motive,
+        data.cite1, data.cite2, data.intern_name, data.review_by,
+        parseYesNo(data.crit1), parseYesNo(data.crit2), parseYesNo(data.crit3),
+        parseYesNo(data.success), parseDoubter(data.doubter),
+        parseYesNo(data.crim), parseYesNo(data.socmed), parseYesNo(data.announce),
+        data.imstat, data.country, data.region, data.countryres,
+        data.ternat, data.ternat2, data.tersex, data.marstat,
+        data.attacktype1, data.attacktype2,
+        data.targtype1, data.targtype2,
+        data.weaptype1, data.weaptype2,
+        data.targsubtype1, data.targsubtype2,
+        data.weapsubtype1, data.weapsubtype2,
+        id
+    ];
+
+    try {
+        const result = await pool.query(queryText, values);
+        if (result.rows.length === 0) return res.status(404).json({ error: 'Record not found' });
+        res.json(result.rows[0]);
+    } catch (err) {
+        console.error("Update failed:", err);
+        res.status(500).json({ error: "Failed to update record." });
+    }
+});
+
+// 5️⃣ DELETE INCIDENT ENDPOINT
+app.delete('/api/incidents/:id', async (req, res) => {
+    const { id } = req.params;
+    try {
+        const result = await pool.query(`DELETE FROM "iated_data" WHERE "ID" = $1 RETURNING "ID"`, [id]);
+        if (result.rows.length === 0) return res.status(404).json({ error: 'Record not found' });
+        res.json({ deleted: true, id: result.rows[0].ID });
+    } catch (err) {
+        console.error("Delete failed:", err);
+        res.status(500).json({ error: "Failed to delete record." });
+    }
 });
 
 app.listen(PORT, '0.0.0.0', () => {
