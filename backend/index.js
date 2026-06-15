@@ -124,14 +124,14 @@ app.get('/api/incidents', async (req, res) => {
                 n.value AS nationality_name, n2.value AS nationality_name2,
 
                 -- Flag Translations
-                CASE WHEN i.success = 1 THEN 'Yes' ELSE 'No' END AS success,
-                CASE WHEN i.crit1 = 1 THEN 'Yes' ELSE 'No' END AS crit1,
-                CASE WHEN i.crit2 = 1 THEN 'Yes' ELSE 'No' END AS crit2,
-                CASE WHEN i.crit3 = 1 THEN 'Yes' ELSE 'No' END AS crit3,
-                CASE WHEN i.crim = 1 THEN 'Yes' ELSE 'No' END AS crim,
-                CASE WHEN i.socmed = 1 THEN 'Yes' ELSE 'No' END AS socmed,
-                CASE WHEN i.announce = 1 THEN 'Yes' ELSE 'No' END AS announce,
-                CASE WHEN i.doubter = '1' THEN 'Doubt' WHEN i.doubter = '0' THEN 'Terrorism' ELSE 'Unknown' END AS doubter
+                CASE WHEN i.success = 1 THEN 'Yes' WHEN i.success = 0 THEN 'No' ELSE NULL END AS success,
+                CASE WHEN i.crit1 = 1 THEN 'Yes' WHEN i.crit1 = 0 THEN 'No' ELSE NULL END AS crit1,
+                CASE WHEN i.crit2 = 1 THEN 'Yes' WHEN i.crit2 = 0 THEN 'No' ELSE NULL END AS crit2,
+                CASE WHEN i.crit3 = 1 THEN 'Yes' WHEN i.crit3 = 0 THEN 'No' ELSE NULL END AS crit3,
+                CASE WHEN i.crim = 1 THEN 'Yes' WHEN i.crim = 0 THEN 'No' ELSE NULL END AS crim,
+                CASE WHEN i.socmed = 1 THEN 'Yes' WHEN i.socmed = 0 THEN 'No' ELSE NULL END AS socmed,
+                CASE WHEN i.announce = 1 THEN 'Yes' WHEN i.announce = 0 THEN 'No' ELSE NULL END AS announce,
+                CASE WHEN i.doubter = '1' THEN 'Doubt' WHEN i.doubter = '0' THEN 'Terrorism' ELSE NULL END AS doubter
 
             FROM iated_data i
             LEFT JOIN mar_stat_lookup m ON i.marstat = m.code
@@ -264,10 +264,27 @@ app.get('/api/incidents', async (req, res) => {
     }
 });
 
+// TEMP DEBUG: inspect everything that could intercept an INSERT on iated_data
+app.get('/api/debug/schema', async (req, res) => {
+  const [triggers, rules, constraints, tableType] = await Promise.all([
+    pool.query(`SELECT trigger_name, event_manipulation, action_statement FROM information_schema.triggers WHERE event_object_table = 'iated_data'`),
+    pool.query(`SELECT rulename, ev_type, ev_qual, ev_action FROM pg_rules WHERE tablename = 'iated_data'`),
+    pool.query(`SELECT constraint_name, constraint_type, check_clause FROM information_schema.table_constraints tc LEFT JOIN information_schema.check_constraints cc USING (constraint_name, constraint_schema) WHERE tc.table_name = 'iated_data'`),
+    pool.query(`SELECT table_type FROM information_schema.tables WHERE table_name = 'iated_data'`),
+  ]);
+  res.json({
+    tableType: tableType.rows,
+    triggers: triggers.rows,
+    rules: rules.rows,
+    constraints: constraints.rows,
+  });
+});
+
 // 3️⃣ INTAKE SAVE ENDPOINT
 app.post('/api/incidents', async (req, res) => {
     const data = req.body;
-    // Generate sequential daily ID: YYYYMMDD + zero-padded sequence (e.g. 202610030001)
+
+    // Generate sequential daily ID: YYYYMMDD0001 format
     let systemId;
     {
         const now = new Date();
@@ -275,7 +292,6 @@ app.post('/api/incidents', async (req, res) => {
         const mm = String(now.getMonth() + 1).padStart(2, '0');
         const dd = String(now.getDate()).padStart(2, '0');
         const datePrefix = `${yyyy}${mm}${dd}`;
-        // Count how many entries already exist for today to get the next sequence number
         const countRes = await pool.query(
             `SELECT COUNT(*) FROM "iated_data" WHERE "ID" LIKE $1`,
             [datePrefix + '%']
@@ -291,23 +307,27 @@ app.post('/api/incidents', async (req, res) => {
             const year = parsedDate.getFullYear();
             const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
             const day = String(parsedDate.getDate()).padStart(2, '0');
-            validatedDate = `${year}-${month}-${day}`; 
+            validatedDate = `${year}-${month}-${day}`;
         }
     }
 
-    // 🌟 THE "YES/NO" PARSER: Converts frontend text back into DB numbers
     const parseYesNo = (val) => val === 'Yes' ? 1 : (val === 'No' ? 0 : null);
     const parseDoubter = (val) => val === 'Doubt' ? '1' : (val === 'Terrorism' ? '0' : null);
+    // Safe numeric converter — keeps 0 as 0 (0 || null would wrongly give null)
+    const numOrNull = (v) => (v !== undefined && v !== null && v !== '') ? Number(v) : null;
+    const strOrNull = (v) => (v && String(v).trim() !== '') ? String(v).trim() : null;
 
     const queryText = `
         INSERT INTO "iated_data" (
-            "ID", "date", "provstate", "city", "summary", "motive", "cite1", "cite2", "Intern Name", "Review by",
-            
-            -- Binary Flags
+            "ID", "date", "dayweek", "provstate", "city", "summary", "motive", "polmov",
+            "cite1", "cite2", "cite3", "Intern Name", "Review by",
+            "socmed_link", "helper", "query",
+            "soctype1", "soctype2", "soctype3",
+            "nkill", "nkillter", "nwound", "nwoundter", "terage",
+
             "crit1", "crit2", "crit3", "success", "doubter",
             "crim", "socmed", "announce",
-            
-            -- Lookups
+
             "imstat", "country", "region", "countryres", "ternat", "ternat2",
             "tersex", "marstat",
             "attacktype1", "attacktype2",
@@ -316,63 +336,105 @@ app.post('/api/incidents', async (req, res) => {
             "targsubtype1", "targsubtype2",
             "weapsubtype1", "weapsubtype2"
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-            
-            -- Insert parsed flags
-            $11, $12, $13, $14, $15,
-            $16, $17, $18,
-            
-            -- 🔀 INVERSE TRANSLATION MATRIX
-            (SELECT code FROM im_stat_lookup WHERE value = $19 LIMIT 1),
-            (SELECT code FROM country_lookup WHERE value = $20 LIMIT 1),
-            (SELECT code FROM region_lookup WHERE value = $21 LIMIT 1),
-            (SELECT code FROM country_lookup WHERE value = $22 LIMIT 1),
-            (SELECT code FROM country_lookup WHERE value = $23 LIMIT 1),
-            (SELECT code FROM country_lookup WHERE value = $24 LIMIT 1),
-            (SELECT code FROM ter_sex_lookup WHERE value = $25 LIMIT 1),
-            (SELECT code FROM mar_stat_lookup WHERE value = $26 LIMIT 1),
-            (SELECT code FROM attack_type_lookup WHERE value = $27 LIMIT 1),
-            (SELECT code FROM attack_type_lookup WHERE value = $28 LIMIT 1),
-            (SELECT code FROM targ_type_lookup WHERE value = $29 LIMIT 1),
-            (SELECT code FROM targ_type_lookup WHERE value = $30 LIMIT 1),
-            (SELECT code FROM weap_type_lookup WHERE value = $31 LIMIT 1),
-            (SELECT code FROM weap_type_lookup WHERE value = $32 LIMIT 1),
-            
-            -- 🧠 COMPLEX INVERSE TRANSLATIONS
-            (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $33 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $29 LIMIT 1) LIMIT 1),
-            (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $34 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $30 LIMIT 1) LIMIT 1),
-            (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $35 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $31 LIMIT 1) LIMIT 1),
-            (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $36 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $32 LIMIT 1) LIMIT 1)
+            $1,  $2,  $3,  $4,  $5,  $6,  $7,  $8,
+            $9,  $10, $11, $12, $13,
+            $14, $15, $16,
+            $17, $18, $19,
+            $20, $21, $22, $23, $24,
+
+            $25, $26, $27, $28, $29,
+            $30, $31, $32,
+
+            (SELECT code FROM im_stat_lookup      WHERE value = $33 LIMIT 1),
+            (SELECT code FROM country_lookup      WHERE value = $34 LIMIT 1),
+            (SELECT code FROM region_lookup       WHERE value = $35 LIMIT 1),
+            (SELECT code FROM country_lookup      WHERE value = $36 LIMIT 1),
+            (SELECT code FROM country_lookup      WHERE value = $37 LIMIT 1),
+            (SELECT code FROM country_lookup      WHERE value = $38 LIMIT 1),
+            (SELECT code FROM ter_sex_lookup      WHERE value = $39 LIMIT 1),
+            (SELECT code FROM mar_stat_lookup     WHERE value = $40 LIMIT 1),
+            (SELECT code FROM attack_type_lookup  WHERE value = $41 LIMIT 1),
+            (SELECT code FROM attack_type_lookup  WHERE value = $42 LIMIT 1),
+            (SELECT code FROM targ_type_lookup    WHERE value = $43 LIMIT 1),
+            (SELECT code FROM targ_type_lookup    WHERE value = $44 LIMIT 1),
+            (SELECT code FROM weap_type_lookup    WHERE value = $45 LIMIT 1),
+            (SELECT code FROM weap_type_lookup    WHERE value = $46 LIMIT 1),
+            (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $47 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $43 LIMIT 1) LIMIT 1),
+            (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $48 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $44 LIMIT 1) LIMIT 1),
+            (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $49 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $45 LIMIT 1) LIMIT 1),
+            (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $50 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $46 LIMIT 1) LIMIT 1)
         ) RETURNING *;
     `;
 
     const values = [
-        systemId, validatedDate, data.provstate || null, data.city || null,
-        data.summary || null, data.motive || null, data.cite1 || null, data.cite2 || null,
-        data.intern_name || null, data.review_by || null,
-        
-        // Use the parsers to safely turn "Yes"/"No" back into 1/0
-        parseYesNo(data.crit1), parseYesNo(data.crit2), parseYesNo(data.crit3),
-        parseYesNo(data.success), parseDoubter(data.doubter), 
-        parseYesNo(data.crim), parseYesNo(data.socmed), parseYesNo(data.announce),
-        
-        // Pass display values — backend subqueries look up the numeric code
-        data.imstat || null, data.country || null, data.region || null,
-        data.countryres || null, data.ternat || null, data.ternat2 || null, 
-        data.tersex || null, data.marstat || null, 
-        data.attacktype1 || null, data.attacktype2 || null, 
-        data.targtype1 || null, data.targtype2 || null, 
-        data.weaptype1 || null, data.weaptype2 || null,
-        data.targsubtype1 || null, data.targsubtype2 || null,
-        data.weapsubtype1 || null, data.weapsubtype2 || null
+        systemId,                    // $1
+        validatedDate,               // $2
+        numOrNull(data.dayweek),     // $3 — NUMERIC column in schema
+        strOrNull(data.provstate),   // $4
+        strOrNull(data.city),        // $5
+        strOrNull(data.summary),     // $6
+        strOrNull(data.motive),      // $7
+        strOrNull(data.polmov),      // $8
+        strOrNull(data.cite1),       // $9
+        strOrNull(data.cite2),       // $10
+        strOrNull(data.cite3),       // $11
+        strOrNull(data.intern_name), // $12
+        strOrNull(data.review_by),   // $13
+        strOrNull(data.socmed_link), // $14
+        strOrNull(data.helper),      // $15
+        strOrNull(data.query),       // $16
+        strOrNull(data.soctype1),    // $17
+        strOrNull(data.soctype2),    // $18
+        strOrNull(data.soctype3),    // $19
+        numOrNull(data.nkill),       // $20
+        numOrNull(data.nkillter),    // $21
+        strOrNull(data.nwound),      // $22 — TEXT column in schema
+        numOrNull(data.nwoundter),   // $23
+        strOrNull(data.terage),      // $24 — TEXT column in schema
+
+        parseYesNo(data.crit1),      // $25
+        parseYesNo(data.crit2),      // $26
+        parseYesNo(data.crit3),      // $27
+        parseYesNo(data.success),    // $28
+        parseDoubter(data.doubter),  // $29
+        parseYesNo(data.crim),       // $30
+        parseYesNo(data.socmed),     // $31
+        parseYesNo(data.announce),   // $32
+
+        strOrNull(data.imstat),      // $33
+        strOrNull(data.country),     // $34
+        strOrNull(data.region),      // $35
+        strOrNull(data.countryres),  // $36
+        strOrNull(data.ternat),      // $37
+        strOrNull(data.ternat2),     // $38
+        strOrNull(data.tersex),      // $39
+        strOrNull(data.marstat),     // $40
+        strOrNull(data.attacktype1), // $41
+        strOrNull(data.attacktype2), // $42
+        strOrNull(data.targtype1),   // $43
+        strOrNull(data.targtype2),   // $44
+        strOrNull(data.weaptype1),   // $45
+        strOrNull(data.weaptype2),   // $46
+        strOrNull(data.targsubtype1),// $47
+        strOrNull(data.targsubtype2),// $48
+        strOrNull(data.weapsubtype1),// $49
+        strOrNull(data.weapsubtype2) // $50
     ];
 
     try {
         const result = await pool.query(queryText, values);
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        console.error("Database constraint validation error:", err);
-        res.status(500).json({ error: "Failed to create record entry due to structural mismatch." });
+        // Return the real Postgres error so the frontend can show it
+        console.error("INSERT failed:", err.message, err.detail, err.code, err.routine, err.where);
+        res.status(500).json({
+            error: err.message,
+            detail: err.detail || null,
+            code: err.code || null,
+            routine: err.routine || null,
+            where: err.where || null,
+            constraint: err.constraint || null
+        });
     }
 });
 

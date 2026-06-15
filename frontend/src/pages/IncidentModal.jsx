@@ -21,10 +21,11 @@ export default function IncidentModal({
     const lookups = [
       'country', 'region', 'provstate', 'city', 'countryres', 'ternat', 'ternat2', 'dayweek',
       'tersex', 'marstat', 'imstat',
-      'attacktype1', 'attacktype2', 
-      'targtype1', 'targtype2', 'targsubtype1', 'targsubtype2', 
+      'attacktype1', 'attacktype2',
+      'targtype1', 'targtype2', 'targsubtype1', 'targsubtype2',
       'weaptype1', 'weaptype2', 'weapsubtype1', 'weapsubtype2',
-      'success', 'crit1', 'crit2', 'crit3', 'crim', 'socmed', 'announce', 'doubter'
+      'success', 'crit1', 'crit2', 'crit3', 'crim', 'socmed', 'announce', 'doubter',
+      'polmov'
     ];
 
     if (!lookups.includes(fieldId)) return;
@@ -57,7 +58,7 @@ export default function IncidentModal({
     };
 
     // Free-text fields: fetch distinct existing values from DB to help with consistency
-    const freeTextFields = ['provstate', 'city'];
+    const freeTextFields = ['provstate', 'city', 'polmov'];
 
     setIsFetching(true);
     try {
@@ -104,8 +105,12 @@ export default function IncidentModal({
     { id: 'crit2', label: 'Criterion 2', type: 'text' },
     { id: 'crit3', label: 'Criterion 3', type: 'text' },
     { id: 'doubter', label: 'Doubter Status', type: 'text' },
+    { id: 'polmov', label: 'Political Movement', type: 'text' },
     { id: 'crim', label: 'Criminal Motive Suspected?', type: 'text' },
     { id: 'socmed', label: 'Social Media Evidence?', type: 'text' },
+    { id: 'soctype1', label: 'Social Media Type 1', type: 'text' },
+    { id: 'soctype2', label: 'Social Media Type 2', type: 'text' },
+    { id: 'soctype3', label: 'Social Media Type 3', type: 'text' },
     { id: 'announce', label: 'Responsibility Announced?', type: 'text' }
   ];
 
@@ -135,6 +140,10 @@ export default function IncidentModal({
   const citationFields = [
     { id: 'cite1', label: 'Primary Citation', type: 'text' },
     { id: 'cite2', label: 'Secondary Citation', type: 'text' },
+    { id: 'cite3', label: 'Tertiary Citation', type: 'text' },
+    { id: 'socmed_link', label: 'Social Media Link', type: 'text' },
+    { id: 'helper', label: 'Helper', type: 'text' },
+    { id: 'query', label: 'Query', type: 'text' },
     { id: 'intern_name', label: 'Intern Name', type: 'text' },
     { id: 'review_by', label: 'Reviewer', type: 'text' }
   ];
@@ -222,7 +231,7 @@ export default function IncidentModal({
             onBlur={() => setTimeout(() => setActiveDropdownField(null), 250)}
             onChange={(e) => {
               handleInputChange(field.id, e.target.value);
-              if (isCodebookField || ['provstate','city'].includes(field.id)) {
+              if (isCodebookField || ['provstate','city','polmov'].includes(field.id)) {
                 setActiveDropdownField(field.id);
               }
             }}

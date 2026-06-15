@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, FileInput, BookOpen } from 'lucide-react';
+import { FileInput, BookOpen } from 'lucide-react';
 
 export default function Sidebar({ isOpen, toggleSidebar }) {
   const sidebarWidth = 240;
@@ -77,11 +77,6 @@ export default function Sidebar({ isOpen, toggleSidebar }) {
       </div>
 
       <nav style={{ flex: 1 }}>
-        {/* CHANGE THE LINK LABEL TEXT STRINGS HERE */}
-        <NavLink to="/dashboard" style={linkStyle}>
-          <LayoutDashboard size={16} />
-          <span>Dashboard</span>
-        </NavLink>
         <NavLink to="/data-entry" style={linkStyle}>
           <FileInput size={16} />
           <span>Incident Intake</span>

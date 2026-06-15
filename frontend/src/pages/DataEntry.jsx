@@ -1,6 +1,6 @@
 import { fetchFilteredGridData } from '../utils/api';
-import { useState, useMemo } from 'react';
-import { Search, Plus, X, SlidersHorizontal, Check } from 'lucide-react';
+import { useState, useMemo, useRef } from 'react';
+import { Search, Plus, X, SlidersHorizontal, Check, Download, FileSpreadsheet, Copy, ChevronDown } from 'lucide-react';
 // 👇 Link up your brand new modal component
 import IncidentModal from './IncidentModal';
 
@@ -26,13 +26,18 @@ export default function DataEntry() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(false);
 
+  // Export dropdown
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const [copyConfirmed, setCopyConfirmed] = useState(false);
+  const exportRef = useRef(null);
+
   // Comprehensive Form State mapped to your exact SQL CREATE TABLE schema fields
   const [formData, setFormData] = useState({
       date: '', dayweek: '', country: '', region: '', provstate: '', city: '', summary: '',
       crit1: '', crit2: '', crit3: '', success: '', doubter: '', polmov: '', motive: '',
       attacktype1: '', attacktype2: '', targtype1: '', targsubtype1: '', targtype2: '', targsubtype2: '',
       weaptype1: '', weapsubtype1: '', weaptype2: '', weapsubtype2: '',
-      nkill: 0, nkillter: 0, nwound: '', nwoundter: 0,
+      nkill: 0, nkillter: '', nwound: '', nwoundter: '',
       terage: '', tersex: '', countryres: '', ternat: '', ternat2: '', marstat: '', imstat: '',
       crim: '', socmed: '', announce: '', socmed_link: '',
       cite1: '', cite2: '', cite3: '', helper: '', query: '',
@@ -129,11 +134,11 @@ export default function DataEntry() {
       "7": "Sunday",
       "0": "Unknown / Missing"
     };
-    const displayDay = weekdayMap[String(row.dayweek)] || `Code (${row.dayweek || 'N/A'})`;
+    const displayDay = row.dayweek != null ? (weekdayMap[String(row.dayweek)] || '') : '';
 
     setCurrentRecordId(row.incident_id);
      setFormData({
-      date: row.incident_date || '', dayweek: displayDay || '', country: row.country_name || '',
+      date: row.incident_date ? row.incident_date.split('T')[0] : '', dayweek: displayDay || '', country: row.country_name || '',
       region: row.region_name || '', provstate: row.provstate || '', city: row.city || '', 
       summary: row.summary || '', crit1: row.crit1 || '', crit2: row.crit2 || '',
       crit3: row.crit3 || '', success: row.success || '', doubter: row.doubter || '',
@@ -141,7 +146,7 @@ export default function DataEntry() {
       attacktype2: row.attacktype2 || '', targtype1: row.target_type || '', targsubtype1: row.target_subtype || '',
       targtype2: row.targtype2 || '', targsubtype2: row.targsubtype2 || '', weaptype1: row.weapon_type || '',
       weapsubtype1: row.weapon_subtype || '', weaptype2: row.weaptype2 || '', weapsubtype2: row.weapsubtype2 || '',
-      nkill: row.nkill || 0, nkillter: row.nkillter || 0, nwound: row.nwound || '', nwoundter: row.nwoundter || 0,
+      nkill: row.nkill || 0, nkillter: row.nkillter ?? '', nwound: row.nwound || '', nwoundter: row.nwoundter ?? '',
       terage: row.terage || '', tersex: row.terrorist_sex || '', countryres: row.countryres_name || '',
       ternat: row.nationality_name || '', ternat2: row.nationality_name2 || '', marstat: row.marital_status || '',
       imstat: row.immigration_status || '', crim: row.crim || '', socmed: row.socmed || '',
@@ -161,13 +166,13 @@ export default function DataEntry() {
       crit1: '', crit2: '', crit3: '', success: '', doubter: '', polmov: '', motive: '',
       attacktype1: '', attacktype2: '', targtype1: '', targsubtype1: '', targtype2: '', targsubtype2: '',
       weaptype1: '', weapsubtype1: '', weaptype2: '', weapsubtype2: '',
-      nkill: 0, nkillter: 0, nwound: '', nwoundter: 0,
+      nkill: 0, nkillter: '', nwound: '', nwoundter: '',
       terage: '', tersex: '', countryres: '', ternat: '', ternat2: '', marstat: '', imstat: '',
       crim: '', socmed: '', announce: '', socmed_link: '',
       cite1: '', cite2: '', cite3: '', helper: '', query: '',
       intern_name: '', review_by: '', soctype1: '', soctype2: '', soctype3: ''
   });
-    
+
     // 2. Set record to null so the application knows this is an INSERT
     setCurrentRecordId(null);
     
@@ -222,6 +227,72 @@ export default function DataEntry() {
     setFilterOptionSearch('');
   };
 
+  // ── EXPORT HELPERS ──────────────────────────────────────────
+  const exportHeaders = [
+    'ID','Date','Country','Region','Province/State','City','Summary',
+    'Criterion 1','Criterion 2','Criterion 3','Success','Doubter',
+    'Political Motive','Motive','Attack Type 1','Attack Type 2',
+    'Target Type 1','Target Subtype 1','Target Type 2','Target Subtype 2',
+    'Weapon Type 1','Weapon Subtype 1','Weapon Type 2','Weapon Subtype 2',
+    'Kills','Killer Count','Wounded','Wounded Terrorists',
+    'Terrorist Age','Terrorist Sex','Country of Residence',
+    'Nationality 1','Nationality 2','Marital Status','Immigration Status',
+    'Criminal Record','Social Media','Announced','Social Media Link',
+    'Citation 1','Citation 2','Citation 3','Helper','Query',
+    'Intern Name','Reviewed By','Social Type 1','Social Type 2','Social Type 3',
+  ];
+
+  const buildExportRows = () =>
+    records.map(r => [
+      r.incident_id, r.incident_date?.split('T')[0],
+      r.country_name, r.region_name, r.provstate, r.city, r.summary,
+      r.crit1, r.crit2, r.crit3, r.success, r.doubter,
+      r.polmov, r.motive, r.attack_type, r.attacktype2,
+      r.target_type, r.target_subtype, r.targtype2, r.targsubtype2,
+      r.weapon_type, r.weapon_subtype, r.weaptype2, r.weapsubtype2,
+      r.nkill, r.nkillter, r.nwound, r.nwoundter,
+      r.terage, r.terrorist_sex, r.countryres_name,
+      r.nationality_name, r.nationality_name2, r.marital_status, r.immigration_status,
+      r.crim, r.socmed, r.announce, r.socmed_link,
+      r.cite1, r.cite2, r.cite3, r.helper, r.query,
+      r.intern_name, r.reviewer_name, r.soctype1, r.soctype2, r.soctype3,
+    ]);
+
+  const filename = () => `IATED_incidents_${new Date().toISOString().split('T')[0]}`;
+
+  const triggerDownload = (blob, name) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadCSV = () => {
+    const esc = v => { const s = v == null ? '' : String(v); return /[,"\n]/.test(s) ? `"${s.replace(/"/g,'""')}"` : s; };
+    const csv = [exportHeaders, ...buildExportRows()].map(r => r.map(esc).join(',')).join('\n');
+    triggerDownload(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' }), filename() + '.csv');
+    setIsExportOpen(false);
+  };
+
+  const downloadExcel = () => {
+    const esc = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const xmlRows = [exportHeaders, ...buildExportRows()]
+      .map(row => `<Row>${row.map(v => `<Cell><Data ss:Type="String">${esc(v)}</Data></Cell>`).join('')}</Row>`)
+      .join('');
+    const xml = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Incidents"><Table>${xmlRows}</Table></Worksheet></Workbook>`;
+    triggerDownload(new Blob([xml], { type: 'application/vnd.ms-excel' }), filename() + '.xls');
+    setIsExportOpen(false);
+  };
+
+  const copyForSheets = () => {
+    const tsv = [exportHeaders, ...buildExportRows()].map(r => r.map(v => v ?? '').join('\t')).join('\n');
+    navigator.clipboard.writeText(tsv).then(() => {
+      setCopyConfirmed(true);
+      setTimeout(() => setCopyConfirmed(false), 2200);
+    });
+    setIsExportOpen(false);
+  };
+
   return (
     <div style={{ fontFamily: '"Inter", -apple-system, sans-serif', color: '#0f172a', height: '100%', width: '100%', boxSizing: 'border-box', position: 'relative', paddingBottom: 'var(--footer-spacer)',
       overflowY: 'auto' }}>
@@ -251,6 +322,67 @@ export default function DataEntry() {
             <SlidersHorizontal size={14} style={{ color: Object.keys(selectedColumnFilters).length > 0 ? '#166534' : '#64748b' }} />
             <span>Filter {Object.keys(selectedColumnFilters).length > 0 && `(${Object.keys(selectedColumnFilters).length})`}</span>
           </button>
+
+          {/* ── EXPORT DROPDOWN ── */}
+          <div style={{ position: 'relative' }} ref={exportRef}>
+            <button
+              type="button"
+              onClick={() => setIsExportOpen(o => !o)}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', backgroundColor: '#ffffff', color: '#334155', border: '1px solid #e2e8f0', padding: '0.6rem 1.15rem', borderRadius: '8px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}
+            >
+              <Download size={14} style={{ color: '#64748b' }} />
+              <span>Export</span>
+              <ChevronDown size={13} style={{ color: '#94a3b8', marginLeft: '2px' }} />
+            </button>
+
+            {isExportOpen && (
+              <>
+                <div onClick={() => setIsExportOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 2999 }} />
+                <div style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', boxShadow: '0 8px 24px rgba(15,23,42,0.12)', zIndex: 3000, minWidth: '210px', overflow: 'hidden' }}>
+                  <div style={{ padding: '0.4rem 0.5rem' }}>
+                    <button type="button" onClick={downloadCSV} style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', width: '100%', padding: '0.6rem 0.75rem', background: 'none', border: 'none', borderRadius: '6px', fontSize: '0.83rem', fontWeight: 500, color: '#334155', cursor: 'pointer', textAlign: 'left' }}
+                      onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f8fafc'}
+                      onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
+                      <Download size={15} style={{ color: '#64748b', flexShrink: 0 }} />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>Download CSV</div>
+                        <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Opens in any spreadsheet app</div>
+                      </div>
+                    </button>
+
+                    <button type="button" onClick={downloadExcel} style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', width: '100%', padding: '0.6rem 0.75rem', background: 'none', border: 'none', borderRadius: '6px', fontSize: '0.83rem', fontWeight: 500, color: '#334155', cursor: 'pointer', textAlign: 'left' }}
+                      onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f8fafc'}
+                      onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
+                      <FileSpreadsheet size={15} style={{ color: '#166534', flexShrink: 0 }} />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>Download Excel</div>
+                        <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Opens directly in Excel</div>
+                      </div>
+                    </button>
+
+                    <div style={{ margin: '0.25rem 0.5rem', borderTop: '1px solid #f1f5f9' }} />
+
+                    <button type="button" onClick={copyForSheets} style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', width: '100%', padding: '0.6rem 0.75rem', background: 'none', border: 'none', borderRadius: '6px', fontSize: '0.83rem', fontWeight: 500, color: '#334155', cursor: 'pointer', textAlign: 'left' }}
+                      onMouseEnter={e => e.currentTarget.style.backgroundColor = '#f8fafc'}
+                      onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}>
+                      <Copy size={15} style={{ color: '#1d4ed8', flexShrink: 0 }} />
+                      <div>
+                        <div style={{ fontWeight: 600 }}>Copy for Google Sheets</div>
+                        <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Paste into an open Sheet</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Copied confirmation toast */}
+          {copyConfirmed && (
+            <div style={{ position: 'fixed', bottom: '1.5rem', right: '1.5rem', backgroundColor: '#112a5c', color: '#ffffff', padding: '0.6rem 1.1rem', borderRadius: '8px', fontSize: '0.83rem', fontWeight: 600, zIndex: 9999, boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }}>
+              ✓ Copied — paste into Google Sheets
+            </div>
+          )}
 
           <div style={{ position: 'relative', flexShrink: 0 }}>
             <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
