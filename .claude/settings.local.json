@@ -1,7 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(git log *)"
+      "Bash(git log *)",
+      "Bash(rm /app/frontend/.npmrc)"
+    ],
+    "additionalDirectories": [
+      "/app/frontend"
     ]
   }
 }

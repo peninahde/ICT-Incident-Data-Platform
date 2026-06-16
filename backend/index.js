@@ -2,6 +2,7 @@ const express = require('express');
 const { Pool } = require('pg');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
 
 require('dotenv').config({ path: path.join(__dirname, '../.devcontainer/.env') });
 
@@ -566,6 +567,159 @@ app.delete('/api/incidents/:id', async (req, res) => {
         res.status(500).json({ error: "Failed to delete record." });
     }
 });
+
+// ─── DASHBOARD V2 ────────────────────────────────────────────────────────────
+
+const DASHBOARD_CONFIG_PATH = path.join(__dirname, 'dashboard-config.json');
+
+function getDefaultDashboardConfig() {
+  return {
+    theme: 'dark',
+    dashboardTitle: 'IATED Analytics Dashboard',
+    modules: [
+      { id: '1', type: 'kpi', kpiField: 'total_incidents',     title: 'Total Incidents',       size: 'small',  color: '#3b82f6', visible: true, sortOrder: 0 },
+      { id: '2', type: 'kpi', kpiField: 'total_killed',        title: 'Total Killed',          size: 'small',  color: '#ef4444', visible: true, sortOrder: 1 },
+      { id: '3', type: 'kpi', kpiField: 'countries_affected',  title: 'Countries Affected',    size: 'small',  color: '#10b981', visible: true, sortOrder: 2 },
+      { id: '4', type: 'kpi', kpiField: 'years_covered',       title: 'Years in Dataset',      size: 'small',  color: '#f59e0b', visible: true, sortOrder: 3 },
+      { id: '5', type: 'map',  title: 'Global Incident Map',         groupBy: 'country',      metric: 'count', limit: 300, size: 'full',   color: '#3b82f6', visible: true, sortOrder: 4 },
+      { id: '6', type: 'bar',  title: 'Top Countries by Incidents',  groupBy: 'country',      metric: 'count', limit: 15,  size: 'large',  color: '#3b82f6', visible: true, sortOrder: 5 },
+      { id: '7', type: 'line', title: 'Incidents Over Time',         groupBy: 'year',         metric: 'count', limit: 50,  size: 'large',  color: '#10b981', visible: true, sortOrder: 6 },
+      { id: '8', type: 'pie',  title: 'Attack Types',                groupBy: 'attacktype1',  metric: 'count', limit: 10,  size: 'medium', color: '#8b5cf6', visible: true, sortOrder: 7 },
+      { id: '9', type: 'donut',title: 'Target Types',                groupBy: 'targtype1',    metric: 'count', limit: 10,  size: 'medium', color: '#ec4899', visible: true, sortOrder: 8 },
+      { id:'10', type: 'hbar', title: 'Weapon Types',                groupBy: 'weaptype1',    metric: 'count', limit: 10,  size: 'medium', color: '#f59e0b', visible: true, sortOrder: 9 },
+      { id:'11', type: 'area', title: 'Killed Over Time',            groupBy: 'year',         metric: 'nkill', limit: 50,  size: 'large',  color: '#ef4444', visible: true, sortOrder: 10 },
+      { id:'12', type: 'bar',  title: 'Incidents by Region',         groupBy: 'region',       metric: 'count', limit: 12,  size: 'medium', color: '#06b6d4', visible: true, sortOrder: 11 },
+      { id:'13', type: 'table',title: 'Top Countries (Table)',        groupBy: 'country',      metric: 'count', limit: 20,  size: 'medium', color: '#3b82f6', visible: true, sortOrder: 12 },
+    ]
+  };
+}
+
+app.get('/api/dashboard/config', (req, res) => {
+  try {
+    if (fs.existsSync(DASHBOARD_CONFIG_PATH)) {
+      res.json(JSON.parse(fs.readFileSync(DASHBOARD_CONFIG_PATH, 'utf8')));
+    } else {
+      res.json(getDefaultDashboardConfig());
+    }
+  } catch {
+    res.json(getDefaultDashboardConfig());
+  }
+});
+
+app.post('/api/dashboard/config', (req, res) => {
+  try {
+    fs.writeFileSync(DASHBOARD_CONFIG_PATH, JSON.stringify(req.body, null, 2));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to save configuration' });
+  }
+});
+
+app.get('/api/dashboard/kpi', async (req, res) => {
+  const { dateStart, dateEnd, country, attacktype1, region } = req.query;
+  const params = [];
+  const where = [];
+  if (dateStart)   { params.push(dateStart);   where.push(`i.date >= $${params.length}`); }
+  if (dateEnd)     { params.push(dateEnd);     where.push(`i.date <= $${params.length}`); }
+  if (country)     { params.push(country);     where.push(`c.value = $${params.length}`); }
+  if (attacktype1) { params.push(attacktype1); where.push(`a.value = $${params.length}`); }
+  if (region)      { params.push(region);      where.push(`r.value = $${params.length}`); }
+  const whereStr = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  try {
+    const result = await pool.query(`
+      SELECT
+        COUNT(*)::INTEGER                                           AS total_incidents,
+        COALESCE(SUM(i.nkill), 0)::INTEGER                         AS total_killed,
+        COALESCE(SUM(i.nkillter), 0)::INTEGER                      AS total_ter_killed,
+        COALESCE(SUM(i.nwoundter), 0)::INTEGER                     AS total_ter_wounded,
+        COUNT(DISTINCT i.country)::INTEGER                         AS countries_affected,
+        COUNT(DISTINCT EXTRACT(YEAR FROM i.date))::INTEGER         AS years_covered
+      FROM iated_data i
+      LEFT JOIN country_lookup c      ON i.country    = c.code
+      LEFT JOIN attack_type_lookup a  ON i.attacktype1 = a.code
+      LEFT JOIN region_lookup r       ON i.region     = r.code
+      ${whereStr}
+    `, params);
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('KPI query failed:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/dashboard/aggregated', async (req, res) => {
+  const { groupBy, metric = 'count', dateStart, dateEnd, country, region, attacktype1, targtype1, weaptype1 } = req.query;
+  const limitNum = Math.min(parseInt(req.query.limit) || 20, 500);
+
+  const groupByMap = {
+    country:     "COALESCE(c.value, 'Unknown')",
+    region:      "COALESCE(r.value, 'Unknown')",
+    attacktype1: "COALESCE(a.value, 'Unknown')",
+    targtype1:   "COALESCE(tt.value, 'Unknown')",
+    weaptype1:   "COALESCE(wt.value, 'Unknown')",
+    year:        "COALESCE(EXTRACT(YEAR FROM i.date)::INTEGER::TEXT, 'Unknown')",
+    month:       "COALESCE(TO_CHAR(i.date, 'YYYY-MM'), 'Unknown')",
+    dayweek:     "CASE i.dayweek WHEN 1 THEN '1-Mon' WHEN 2 THEN '2-Tue' WHEN 3 THEN '3-Wed' WHEN 4 THEN '4-Thu' WHEN 5 THEN '5-Fri' WHEN 6 THEN '6-Sat' WHEN 7 THEN '7-Sun' ELSE 'Unknown' END",
+    doubter:     "CASE WHEN i.doubter = '0' THEN 'Terrorism' WHEN i.doubter = '1' THEN 'Doubt' ELSE 'Unknown' END",
+    success:     "CASE WHEN i.success = 1 THEN 'Yes' WHEN i.success = 0 THEN 'No' ELSE 'Unknown' END",
+    tersex:      "COALESCE(ts.value, 'Unknown')",
+    marstat:     "COALESCE(ms.value, 'Unknown')",
+    imstat:      "COALESCE(ims.value, 'Unknown')",
+  };
+
+  if (!groupByMap[groupBy]) return res.status(400).json({ error: 'Invalid groupBy parameter' });
+
+  const metricMap = {
+    count:     'COUNT(*)',
+    nkill:     'COALESCE(SUM(i.nkill), 0)',
+    nkillter:  'COALESCE(SUM(i.nkillter), 0)',
+    nwoundter: 'COALESCE(SUM(i.nwoundter), 0)',
+  };
+
+  const metricSql = metricMap[metric] || 'COUNT(*)';
+  const groupExpr  = groupByMap[groupBy];
+  const params = [];
+  const where  = [];
+
+  if (dateStart)   { params.push(dateStart);   where.push(`i.date >= $${params.length}`); }
+  if (dateEnd)     { params.push(dateEnd);     where.push(`i.date <= $${params.length}`); }
+  if (country)     { params.push(country);     where.push(`c.value = $${params.length}`); }
+  if (region)      { params.push(region);      where.push(`r.value = $${params.length}`); }
+  if (attacktype1) { params.push(attacktype1); where.push(`a.value = $${params.length}`); }
+  if (targtype1)   { params.push(targtype1);   where.push(`tt.value = $${params.length}`); }
+  if (weaptype1)   { params.push(weaptype1);   where.push(`wt.value = $${params.length}`); }
+
+  const whereStr = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const timeBased = ['year', 'month', 'dayweek'].includes(groupBy);
+  const orderBy   = timeBased ? `${groupExpr} ASC` : `value DESC`;
+
+  try {
+    const result = await pool.query(`
+      SELECT
+        ${groupExpr}          AS label,
+        (${metricSql})::NUMERIC AS value
+      FROM iated_data i
+      LEFT JOIN country_lookup      c   ON i.country    = c.code
+      LEFT JOIN region_lookup       r   ON i.region     = r.code
+      LEFT JOIN attack_type_lookup  a   ON i.attacktype1 = a.code
+      LEFT JOIN targ_type_lookup    tt  ON i.targtype1  = tt.code
+      LEFT JOIN weap_type_lookup    wt  ON i.weaptype1  = wt.code
+      LEFT JOIN ter_sex_lookup      ts  ON i.tersex     = ts.code
+      LEFT JOIN mar_stat_lookup     ms  ON i.marstat    = ms.code
+      LEFT JOIN im_stat_lookup      ims ON i.imstat     = ims.code
+      ${whereStr}
+      GROUP BY ${groupExpr}
+      ORDER BY ${orderBy}
+      LIMIT ${limitNum}
+    `, params);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Aggregated query failed:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 Production-grade consolidated loop engine online on http://0.0.0.0:${PORT}`);

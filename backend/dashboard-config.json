@@ -1,0 +1,115 @@
+{
+  "theme": "dark",
+  "dashboardTitle": "IATED Analytics Dashboard",
+  "modules": [
+    {
+      "id": "1",
+      "type": "kpi",
+      "kpiField": "total_incidents",
+      "title": "Total Incidents",
+      "size": "small",
+      "color": "#64748b",
+      "visible": true,
+      "sortOrder": 0
+    },
+    {
+      "id": "2",
+      "type": "kpi",
+      "kpiField": "total_killed",
+      "title": "Total Killed",
+      "size": "small",
+      "color": "#64748b",
+      "visible": true,
+      "sortOrder": 1
+    },
+    {
+      "id": "3",
+      "type": "kpi",
+      "kpiField": "countries_affected",
+      "title": "Countries Affected",
+      "size": "small",
+      "color": "#64748b",
+      "visible": true,
+      "sortOrder": 2
+    },
+    {
+      "id": "4",
+      "type": "kpi",
+      "kpiField": "years_covered",
+      "title": "Years in Dataset",
+      "size": "small",
+      "color": "#64748b",
+      "visible": true,
+      "sortOrder": 3
+    },
+    {
+      "id": "5",
+      "type": "map",
+      "title": "Global Incident Map",
+      "groupBy": "country",
+      "metric": "count",
+      "limit": 300,
+      "size": "full",
+      "color": "#3b82f6",
+      "visible": true,
+      "sortOrder": 4
+    },
+    {
+      "id": "7",
+      "type": "line",
+      "title": "Incidents Over Time",
+      "groupBy": "year",
+      "metric": "count",
+      "limit": 50,
+      "size": "large",
+      "color": "#10b981",
+      "visible": true,
+      "sortOrder": 5
+    },
+    {
+      "id": "m-1781630705869-9ind",
+      "type": "pie",
+      "title": "Pie Chart",
+      "size": "medium",
+      "color": "#3b82f6",
+      "visible": true,
+      "limit": 10,
+      "metric": "count",
+      "sortOrder": 6,
+      "filters": {
+        "dateStart": "",
+        "dateEnd": "",
+        "country": "",
+        "region": "",
+        "attacktype1": "",
+        "targtype1": "",
+        "weaptype1": ""
+      },
+      "groupBy": "attacktype1"
+    },
+    {
+      "id": "10",
+      "type": "hbar",
+      "title": "Weapon Types",
+      "groupBy": "weaptype1",
+      "metric": "count",
+      "limit": 10,
+      "size": "medium",
+      "color": "#f59e0b",
+      "visible": true,
+      "sortOrder": 7
+    },
+    {
+      "id": "11",
+      "type": "area",
+      "title": "Killed Over Time",
+      "groupBy": "year",
+      "metric": "nkill",
+      "limit": 50,
+      "size": "large",
+      "color": "#ef4444",
+      "visible": true,
+      "sortOrder": 8
+    }
+  ]
+}

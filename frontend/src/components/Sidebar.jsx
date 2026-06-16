@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { FileInput, BookOpen } from 'lucide-react';
+import { FileInput, BookOpen, LayoutDashboard } from 'lucide-react';
 
 export default function Sidebar({ isOpen, toggleSidebar }) {
   const sidebarWidth = 240;
@@ -84,6 +84,10 @@ export default function Sidebar({ isOpen, toggleSidebar }) {
         <NavLink to="/codebook" style={linkStyle}>
           <BookOpen size={16} />
           <span>Codebook Registry</span>
+        </NavLink>
+        <NavLink to="/dashboard-admin" style={linkStyle}>
+          <LayoutDashboard size={16} />
+          <span>Dashboard Config</span>
         </NavLink>
       </nav>
       
