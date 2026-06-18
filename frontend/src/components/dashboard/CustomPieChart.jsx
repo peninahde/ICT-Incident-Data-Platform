@@ -6,6 +6,55 @@ const PALETTE = [
   '#0ea5e9','#eab308',
 ];
 
+function hexToHsl(hex) {
+  const r = parseInt(hex.slice(1,3),16)/255;
+  const g = parseInt(hex.slice(3,5),16)/255;
+  const b = parseInt(hex.slice(5,7),16)/255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  let h = 0, s = 0;
+  const l = (max+min)/2;
+  if (max !== min) {
+    const d = max-min;
+    s = l > 0.5 ? d/(2-max-min) : d/(max+min);
+    switch(max) {
+      case r: h = ((g-b)/d + (g<b?6:0))/6; break;
+      case g: h = ((b-r)/d + 2)/6; break;
+      case b: h = ((r-g)/d + 4)/6; break;
+    }
+  }
+  return [h*360, s*100, l*100];
+}
+
+function hslToHex(h, s, l) {
+  h/=360; s/=100; l/=100;
+  const q = l<0.5 ? l*(1+s) : l+s-l*s;
+  const p = 2*l-q;
+  const hue2rgb = (p,q,t) => {
+    if(t<0) t+=1; if(t>1) t-=1;
+    if(t<1/6) return p+(q-p)*6*t;
+    if(t<1/2) return q;
+    if(t<2/3) return p+(q-p)*(2/3-t)*6;
+    return p;
+  };
+  const [r,g,b] = s===0 ? [l,l,l] : [h+1/3,h,h-1/3].map(t=>hue2rgb(p,q,t));
+  return '#'+[r,g,b].map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('');
+}
+
+const SHADE_SHIFTS = [22, -22, 38, -38, 50];
+
+function expandPalette(base, count) {
+  if (count <= base.length) return base.slice(0, count);
+  const result = [...base];
+  while (result.length < count) {
+    const round = Math.floor((result.length - base.length) / base.length);
+    const idx   = (result.length - base.length) % base.length;
+    const [h, s, l] = hexToHsl(base[idx]);
+    const shift = SHADE_SHIFTS[round % SHADE_SHIFTS.length];
+    result.push(hslToHex(h, s, Math.max(8, Math.min(88, l + shift))));
+  }
+  return result;
+}
+
 function pt(r, deg) {
   const rad = deg * Math.PI / 180;
   return { x: 50 + r * Math.cos(rad), y: 50 + r * Math.sin(rad) };
@@ -22,11 +71,14 @@ function arcPath(start, end, outerR, innerR, expanded) {
   return `M${p1.x.toFixed(2)},${p1.y.toFixed(2)} A${R},${R} 0 ${large} 1 ${p2.x.toFixed(2)},${p2.y.toFixed(2)} L${p3.x.toFixed(2)},${p3.y.toFixed(2)} A${innerR},${innerR} 0 ${large} 0 ${p4.x.toFixed(2)},${p4.y.toFixed(2)} Z`;
 }
 
-export default function CustomPieChart({ data = [], donut = false, theme = {} }) {
+export default function CustomPieChart({ data = [], donut = false, theme = {}, palette }) {
   const [hovered, setHovered] = useState(null);
 
   const total = data.reduce((s, d) => s + (parseFloat(d.value) || 0), 0);
   if (!data.length || total === 0) return null;
+
+  const base   = palette || PALETTE;
+  const colors = expandPalette(base, data.length);
 
   const R   = 42;
   const rIn = donut ? R * 0.48 : 0;
@@ -35,7 +87,7 @@ export default function CustomPieChart({ data = [], donut = false, theme = {} })
   const slices = data.map((d, i) => {
     const value = parseFloat(d.value) || 0;
     const sweep = (value / total) * 360;
-    const slice = { label: d.label, value, start: angle, end: angle + sweep, fill: PALETTE[i % PALETTE.length] };
+    const slice = { label: d.label, value, start: angle, end: angle + sweep, fill: colors[i] };
     angle += sweep;
     return slice;
   });
@@ -83,7 +135,6 @@ export default function CustomPieChart({ data = [], donut = false, theme = {} })
         })}
       </svg>
 
-      {/* Hover tooltip */}
       {hov && (
         <div style={{
           position:'absolute', top:'6px', left:'6px', pointerEvents:'none',

@@ -83,6 +83,82 @@ app.get('/api/options/:columnName', async (req, res) => {
 });
 
 
+// ADD CODEBOOK ENTRY: inserts a new code/value row into the appropriate lookup table
+app.post('/api/codebook/entry/:columnName', async (req, res) => {
+  const { columnName } = req.params;
+
+  const tableMap = {
+    'country':      'country_lookup',
+    'region':       'region_lookup',
+    'attacktype1':  'attack_type_lookup',
+    'attacktype2':  'attack_type_lookup',
+    'targtype1':    'targ_type_lookup',
+    'targtype2':    'targ_type_lookup',
+    'weaptype1':    'weap_type_lookup',
+    'weaptype2':    'weap_type_lookup',
+    'targsubtype1': 'targ_subtype_lookup',
+    'targsubtype2': 'targ_subtype_lookup',
+    'weapsubtype1': 'weap_subtype_lookup',
+    'weapsubtype2': 'weap_subtype_lookup',
+    'imstat':       'im_stat_lookup',
+    'marstat':      'mar_stat_lookup',
+    'tersex':       'ter_sex_lookup',
+  };
+
+  const subtypeConfig = {
+    'targ_subtype_lookup': { parentCol: 'target_type_code', codeCol: 'subtype_code' },
+    'weap_subtype_lookup': { parentCol: 'weapon_type_code', codeCol: 'subtype_code' },
+  };
+
+  const tableName = tableMap[columnName];
+  if (!tableName) return res.status(404).json({ error: 'Table not found' });
+
+  const { code, value, parent_code } = req.body;
+
+  if (code === undefined || code === null || code === '') {
+    return res.status(400).json({ error: 'Code is required' });
+  }
+  if (!value || !value.toString().trim()) {
+    return res.status(400).json({ error: 'Value is required' });
+  }
+
+  try {
+    const isSubtype = tableName in subtypeConfig;
+
+    if (isSubtype) {
+      if (parent_code === undefined || parent_code === null || parent_code === '') {
+        return res.status(400).json({ error: 'Parent type code is required for subtype entries' });
+      }
+      const { parentCol, codeCol } = subtypeConfig[tableName];
+      const existing = await pool.query(
+        `SELECT 1 FROM ${tableName} WHERE ${parentCol} = $1 AND ${codeCol} = $2`,
+        [parent_code, code]
+      );
+      if (existing.rows.length > 0) {
+        return res.status(409).json({ error: 'This code combination already exists in the codebook' });
+      }
+      await pool.query(
+        `INSERT INTO ${tableName} (${parentCol}, ${codeCol}, value) VALUES ($1, $2, $3)`,
+        [parent_code, code, value.toString().trim()]
+      );
+    } else {
+      const existing = await pool.query(`SELECT 1 FROM ${tableName} WHERE code = $1`, [code]);
+      if (existing.rows.length > 0) {
+        return res.status(409).json({ error: 'This code already exists in the codebook' });
+      }
+      await pool.query(
+        `INSERT INTO ${tableName} (code, value) VALUES ($1, $2)`,
+        [code, value.toString().trim()]
+      );
+    }
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Codebook entry insert failed:', err);
+    res.status(500).json({ error: 'Failed to insert entry: ' + err.message });
+  }
+});
+
 // DISTINCT VALUES ENDPOINT: for free-text fields like provstate/city — helps with consistency
 app.get('/api/distinct/:columnName', async (req, res) => {
   const { columnName } = req.params;

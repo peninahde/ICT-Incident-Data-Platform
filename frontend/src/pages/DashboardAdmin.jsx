@@ -1,4 +1,4 @@
-import { Component, useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import { Component, useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart, Bar, LineChart, Line,
@@ -89,6 +89,16 @@ const COLOR_PRESETS = [
   '#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6',
   '#ec4899','#06b6d4','#84cc16','#f97316','#a855f7',
   '#0ea5e9','#eab308','#14b8a6','#f43f5e','#64748b',
+];
+
+// "Aquamarine Factory" palette from brand color scheme
+const FACTORY_PALETTE = [
+  { hex:'#4100F5', name:'Klein Blue'  },
+  { hex:'#CDF564', name:'Citric'      },
+  { hex:'#9BF0E1', name:'Aquamarine'  },
+  { hex:'#F037A5', name:'Fuchsia'     },
+  { hex:'#FF4632', name:'Tangerine'   },
+  { hex:'#191414', name:'Black'       },
 ];
 
 const EMPTY_FILTERS = {
@@ -201,10 +211,10 @@ function computeGridTemplateRows(modules) {
   });
   if (rowTypes.length) rows.push(rowTypes);
   return rows.map(types => {
-    if (types.every(t => t === 'kpi'))                    return '0.5fr';
-    if (types.some(t => t === 'map'))                     return '2fr';
-    if (types.some(t => t === 'pie' || t === 'donut'))    return '1.8fr';
-    return '1fr';
+    if (types.every(t => t === 'kpi'))                    return 'minmax(90px, 0.5fr)';
+    if (types.some(t => t === 'map'))                     return 'minmax(400px, 4fr)';
+    if (types.some(t => t === 'pie' || t === 'donut'))    return 'minmax(220px, 1.8fr)';
+    return 'minmax(180px, 1fr)';
   }).join(' ');
 }
 
@@ -215,9 +225,11 @@ class ChartErrorBoundary extends Component {
   componentDidCatch(e) { console.error('Chart render error:', e); }
   render() {
     if (this.state.error) {
+      const msg = this.state.error?.message || String(this.state.error);
       return (
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100%', minHeight:'60px', color:'#f87171', fontSize:'0.72rem', textAlign:'center', padding:'0.5rem' }}>
-          Chart error
+        <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100%', minHeight:'60px', color:'#f87171', fontSize:'0.72rem', textAlign:'center', padding:'0.5rem', gap:'4px' }}>
+          <span style={{ fontWeight:700 }}>Chart error</span>
+          <span style={{ opacity:0.8, fontSize:'0.65rem', maxWidth:'100%', wordBreak:'break-word' }}>{msg}</span>
         </div>
       );
     }
@@ -250,11 +262,11 @@ function ChartContent({ mod, data, kpi, t }) {
   if(mod.type==='kpi') {
     const raw = kpi?.[mod.kpiField||'total_incidents'];
     return (
-      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100%', gap:'0.4rem', padding:'0.5rem 0' }}>
-        <div style={{ fontSize:'2.4rem', fontWeight:800, color:mod.color||'#3b82f6', lineHeight:1 }}>
+      <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100%', gap:'0.15rem', padding:'0.2rem 0.5rem 0.55rem' }}>
+        <div style={{ fontSize:'1.8rem', fontWeight:800, color:mod.color||'#3b82f6', lineHeight:1.1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:'100%' }}>
           {raw!=null ? fmt(raw) : '—'}
         </div>
-        <div style={{ fontSize:'0.75rem', color:t.textMuted, textAlign:'center' }}>
+        <div style={{ fontSize:'0.68rem', color:t.textMuted, textAlign:'center', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:'100%' }}>
           {KPI_META[mod.kpiField]||mod.kpiField}
         </div>
       </div>
@@ -334,9 +346,10 @@ function ChartContent({ mod, data, kpi, t }) {
   }
 
   if(mod.type==='pie'||mod.type==='donut') {
+    const piePalette = mod.palette==='factory' ? FACTORY_PALETTE.map(c=>c.hex) : undefined;
     return (
       <Suspense fallback={<Spinner t={t}/>}>
-        <CustomPieChart data={data} donut={mod.type==='donut'} theme={t}/>
+        <CustomPieChart data={data} donut={mod.type==='donut'} theme={t} palette={piePalette}/>
       </Suspense>
     );
   }
@@ -370,17 +383,36 @@ function ChartContent({ mod, data, kpi, t }) {
 // ── Color picker ──────────────────────────────────────────────────────────────
 
 function ColorPicker({ value, onChange }) {
+  const swatch = (c, round) => (
+    <button key={c} onClick={()=>onChange(c)} title={c} style={{
+      width:'17px', height:'17px', borderRadius: round ? '50%' : '3px',
+      background:c, padding:0, cursor:'pointer', flexShrink:0,
+      border:value===c?'3px solid #0f172a':'2px solid rgba(0,0,0,0.1)',
+      outline:value===c?`2px solid ${c}`:'none', outlineOffset:'1px',
+    }}/>
+  );
   return (
-    <div style={{ display:'flex', flexWrap:'wrap', gap:'4px', alignItems:'center' }}>
-      {COLOR_PRESETS.map(c=>(
-        <button key={c} onClick={()=>onChange(c)} style={{
-          width:'17px', height:'17px', borderRadius:'50%', background:c, padding:0, cursor:'pointer', flexShrink:0,
-          border:value===c?'3px solid #0f172a':'2px solid rgba(0,0,0,0.1)',
-          outline:value===c?`2px solid ${c}`:'none', outlineOffset:'1px',
-        }}/>
-      ))}
-      <input type="color" value={value||'#3b82f6'} onChange={e=>onChange(e.target.value)}
-        style={{ width:'20px', height:'20px', border:'1px solid #d1d9e6', borderRadius:'4px', cursor:'pointer', padding:'2px', background:'none', flexShrink:0 }}/>
+    <div style={{ display:'flex', flexDirection:'column', gap:'6px' }}>
+      <div style={{ display:'flex', flexWrap:'wrap', gap:'4px', alignItems:'center' }}>
+        {COLOR_PRESETS.map(c => swatch(c, true))}
+        <input type="color" value={value||'#3b82f6'} onChange={e=>onChange(e.target.value)}
+          style={{ width:'20px', height:'20px', border:'1px solid #d1d9e6', borderRadius:'4px', cursor:'pointer', padding:'2px', background:'none', flexShrink:0 }}/>
+      </div>
+      <div>
+        <div style={{ fontSize:'0.56rem', fontWeight:700, color:'#94a3b8', letterSpacing:'0.08em', textTransform:'uppercase', marginBottom:'4px' }}>
+          Factory palette
+        </div>
+        <div style={{ display:'flex', gap:'4px', alignItems:'center' }}>
+          {FACTORY_PALETTE.map(({ hex, name }) => (
+            <button key={hex} onClick={()=>onChange(hex)} title={name} style={{
+              width:'20px', height:'20px', borderRadius:'3px',
+              background:hex, padding:0, cursor:'pointer', flexShrink:0,
+              border:value===hex?'3px solid #0f172a':'2px solid rgba(0,0,0,0.1)',
+              outline:value===hex?`2px solid ${hex}`:'none', outlineOffset:'1px',
+            }}/>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -501,6 +533,28 @@ function InlineEditor({ mod, onChange, onClose, onApply, filterOpts }) {
           <EField label="Colour">
             <ColorPicker value={mod.color||'#3b82f6'} onChange={v=>onChange('color',v)}/>
           </EField>
+          {(mod.type==='pie'||mod.type==='donut') && (
+            <EField label="Chart Palette">
+              <div style={{ display:'flex', gap:'0.25rem', marginBottom:'5px' }}>
+                {[{value:'default',label:'Standard'},{value:'factory',label:'Factory'}].map(p=>{
+                  const active=(mod.palette||'default')===p.value;
+                  return (
+                    <button key={p.value} onClick={()=>onChange('palette',p.value)} style={{
+                      flex:1, padding:'0.28rem 0', border:`1px solid ${active?'#3b82f6':'#e2e8f0'}`,
+                      borderRadius:'5px', cursor:'pointer', fontFamily:'inherit',
+                      background:active?'#eff6ff':'#f8fafc', color:active?'#3b82f6':'#64748b',
+                      fontSize:'0.72rem', fontWeight:600,
+                    }}>{p.label}</button>
+                  );
+                })}
+              </div>
+              <div style={{ display:'flex', gap:'3px' }}>
+                {((mod.palette==='factory') ? FACTORY_PALETTE.map(c=>c.hex) : ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899']).map(c=>(
+                  <div key={c} style={{ width:'13px', height:'13px', borderRadius:'2px', background:c, flexShrink:0 }}/>
+                ))}
+              </div>
+            </EField>
+          )}
           <EField label="Visibility">
             <label style={{ display:'flex', alignItems:'center', gap:'0.4rem', cursor:'pointer', fontSize:'0.8rem', color:'#475569', userSelect:'none' }}>
               <input type="checkbox" checked={mod.visible!==false} onChange={e=>onChange('visible',e.target.checked)}
@@ -593,6 +647,11 @@ function SlotCard({ availableCols, insertAt, isDragActive, pickerOpen,
   const colLabel = availableCols >= 12 ? '100%' : availableCols >= 9 ? '75%'
     : availableCols >= 6 ? '50%' : '25%';
 
+  // Only show chart types that have enough columns to display properly
+  const pickableTypes = availableCols < 6
+    ? MODULE_TYPES.filter(tp => tp.id === 'kpi')
+    : MODULE_TYPES;
+
   return (
     <div
       style={{
@@ -625,7 +684,7 @@ function SlotCard({ availableCols, insertAt, isDragActive, pickerOpen,
             width:'220px',
           }}
         >
-          {MODULE_TYPES.map(tp => (
+          {pickableTypes.map(tp => (
             <button key={tp.id} onClick={()=>onPickType(tp.id)} style={{
               display:'flex', flexDirection:'column', alignItems:'flex-start',
               background:'transparent', border:'1px solid transparent',
@@ -648,19 +707,18 @@ function SlotCard({ availableCols, insertAt, isDragActive, pickerOpen,
 
 // ── Admin card (real chart + hover/select edit overlay) ───────────────────────
 
-function AdminCard({ mod, t, loading, isSelected, isDragOver, onSelect, onDelete, onToggleVisible, onDragStart, onDragOver, onDrop, onDragEnd, children }) {
+function AdminCard({ mod, t, loading, isSelected, isDragOver, onSelect, onDelete, onToggleVisible, onDragStart, onDragOver, onDrop, onDragEnd, onResizeStart, children }) {
   const [hovered, setHovered] = useState(false);
-  const cols = SIZE_COLS[mod.size]||6;
+  const cols  = SIZE_COLS[mod.size]||6;
   const isKpi = mod.type==='kpi';
+  const isMap = mod.type==='map';
   const show  = hovered || isSelected;
 
   return (
     <div
-      draggable
-      onDragStart={e=>{ e.dataTransfer.setData('dragsrc','grid'); e.dataTransfer.effectAllowed='move'; onDragStart(); }}
+      data-card-id={mod.id}
       onDragOver={e=>{ e.preventDefault(); onDragOver(); }}
       onDrop={e=>{ e.preventDefault(); onDrop(); }}
-      onDragEnd={onDragEnd}
       onMouseEnter={()=>setHovered(true)}
       onMouseLeave={()=>setHovered(false)}
       onClick={()=>onSelect(isSelected?null:mod.id)}
@@ -669,7 +727,7 @@ function AdminCard({ mod, t, loading, isSelected, isDragOver, onSelect, onDelete
         background:t.cardBg,
         borderRadius:'12px',
         border:`${isSelected||isDragOver?'2px':'1px'} solid ${isSelected?'#3b82f6':isDragOver?'#93c5fd':hovered?'rgba(59,130,246,0.35)':t.cardBorder}`,
-        padding:isKpi?'1.25rem 1rem':'1rem',
+        padding:isKpi?'0.6rem 1rem':'1rem',
         display:'flex', flexDirection:'column',
         height:'100%', overflow:'hidden', boxSizing:'border-box',
         cursor:'pointer',
@@ -694,9 +752,15 @@ function AdminCard({ mod, t, loading, isSelected, isDragOver, onSelect, onDelete
         </div>
       )}
 
-      {/* Drag grip */}
+      {/* Drag grip — the only drag initiator; keeps map/chart mouse events clean */}
       {show && (
-        <div style={{ position:'absolute', top:'7px', left:'7px', color:t.textMuted, opacity:0.45, cursor:'grab', zIndex:10 }}>
+        <div
+          draggable
+          onDragStart={e=>{ e.stopPropagation(); e.dataTransfer.setData('dragsrc','grid'); e.dataTransfer.effectAllowed='move'; onDragStart(); }}
+          onDragEnd={e=>{ e.stopPropagation(); onDragEnd(); }}
+          onClick={e=>e.stopPropagation()}
+          style={{ position:'absolute', top:'7px', left:'7px', color:t.textMuted, opacity:0.45, cursor:'grab', zIndex:10 }}
+        >
           <GripVertical size={13}/>
         </div>
       )}
@@ -720,8 +784,22 @@ function AdminCard({ mod, t, loading, isSelected, isDragOver, onSelect, onDelete
         </div>
       )}
 
-      <div style={{ flex:1, minHeight:0, display:'flex', flexDirection:'column' }}>
+      <div style={{ flex:1, minHeight:0, display:'flex', flexDirection:'column', paddingBottom:'0.5rem' }}>
         {loading?<Spinner t={t}/>:children}
+      </div>
+
+      {/* Resize handle — right edge, only shown on hover/select */}
+      <div
+        style={{
+          position:'absolute', top:0, right:0, width:'10px', height:'100%',
+          cursor:'col-resize', display:'flex', alignItems:'center', justifyContent:'center',
+          zIndex:20, opacity: show ? 1 : 0, transition:'opacity 0.1s',
+        }}
+        onMouseDown={e=>{ e.stopPropagation(); e.preventDefault(); onResizeStart(e); }}
+        onClick={e=>e.stopPropagation()}
+        onDragStart={e=>{ e.stopPropagation(); e.preventDefault(); }}
+      >
+        <div style={{ width:'3px', height:'28px', background:'rgba(59,130,246,0.55)', borderRadius:'2px', pointerEvents:'none' }}/>
       </div>
     </div>
   );
@@ -741,9 +819,13 @@ export default function DashboardAdmin() {
   const [filterOpts,   setFilterOpts]   = useState({ countries:[], regions:[], attackTypes:[], targTypes:[], weapTypes:[] });
   const [dragSrc,      setDragSrc]      = useState(null);
   const [dragOverCard, setDragOverCard] = useState(null);
-  const [activeSlot,   setActiveSlot]   = useState(null); // insertAt index of open picker
-  const [dragOverSlot, setDragOverSlot] = useState(null); // insertAt index being hovered
+  const [activeSlot,   setActiveSlot]   = useState(null);
+  const [dragOverSlot, setDragOverSlot] = useState(null);
   const [fetchTick,    setFetchTick]    = useState(0);
+  const [resizeDrag,   setResizeDrag]   = useState(null); // { size, x, y } during resize
+
+  const gridRef       = useRef(null);
+  const resizeDragRef = useRef(null); // avoids stale closure in mouseup handler
 
   const dataKey = config?.modules.map(m=>
     `${m.id}:${m.type}:${m.groupBy||''}:${m.metric||''}:${m.limit||20}:${JSON.stringify(m.filters||{})}`
@@ -848,6 +930,47 @@ export default function DashboardAdmin() {
     setActiveSlot(null);
   }, []);
 
+  const handleResizeStart = useCallback((mod, e) => {
+    const gridEl = gridRef.current;
+    if (!gridEl) return;
+    const card     = e.currentTarget.closest('[data-card-id]');
+    const cardRect = card?.getBoundingClientRect();
+    if (!cardRect) return;
+    const gridRect = gridEl.getBoundingClientRect();
+    const gap = 16; // 1rem
+    const colUnit = (gridRect.width + gap) / 12; // width of 1 col + 1 gap
+
+    const getSnappedSize = (clientX) => {
+      const draggedWidth = clientX - cardRect.left;
+      const rawCols = Math.round((draggedWidth + gap) / colUnit);
+      const clamped = Math.max(3, Math.min(12, rawCols));
+      const snapped = [3,6,9,12].reduce((a,b) => Math.abs(b-clamped) < Math.abs(a-clamped) ? b : a);
+      return { 3:'small', 6:'medium', 9:'large', 12:'full' }[snapped];
+    };
+
+    const onMove = (moveE) => {
+      const size = getSnappedSize(moveE.clientX);
+      resizeDragRef.current = size;
+      setResizeDrag({ size, x: moveE.clientX, y: moveE.clientY });
+    };
+
+    const onUp = () => {
+      if (resizeDragRef.current) {
+        setConfig(prev => ({
+          ...prev,
+          modules: prev.modules.map(m => m.id === mod.id ? { ...m, size: resizeDragRef.current } : m),
+        }));
+      }
+      setResizeDrag(null);
+      resizeDragRef.current = null;
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  }, []);
+
   const saveConfig = async () => {
     setSaveStatus('saving');
     try {
@@ -860,7 +983,7 @@ export default function DashboardAdmin() {
     } catch { setSaveStatus('error'); setTimeout(()=>setSaveStatus('idle'),3000); }
   };
 
-  if(!config) return <div style={{ padding:'2rem', color:'#64748b', fontFamily:'"Inter",sans-serif' }}>Loading configuration...</div>;
+  if(!config) return <div style={{ padding:'2rem', color:'#64748b', fontFamily:'"Helvetica Neue",Helvetica' }}>Loading configuration...</div>;
 
   const t = THEMES[config.theme]||THEMES.dark;
   const modules = [...config.modules].sort((a,b)=>(a.sortOrder||0)-(b.sortOrder||0));
@@ -880,7 +1003,7 @@ export default function DashboardAdmin() {
     row.mods.forEach(({ mod, idx }) => {
       gridItems.push({ kind:'card', key:mod.id, mod, idx });
     });
-    if(row.remaining >= 6) {
+    if(row.remaining >= 3) {
       const insertAt = row.mods[row.mods.length-1].idx + 1;
       gridItems.push({ kind:'slot', key:`slot-${insertAt}`, insertAt, availableCols: row.remaining });
     }
@@ -893,7 +1016,7 @@ export default function DashboardAdmin() {
       height:'100vh',
       display:'flex',
       flexDirection:'column',
-      fontFamily:'"Inter",-apple-system,sans-serif',
+      fontFamily:'"Helvetica Neue",Helvetica',
       overflow:'hidden',
     }}>
 
@@ -976,14 +1099,13 @@ export default function DashboardAdmin() {
         <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', background:t.bg }}>
 
           {/* Grid: fills available space, rows sized equally to fit viewport */}
-          <div style={{
+          <div ref={gridRef} style={{
             flex:1, overflow:'auto',
             display:'grid', gridTemplateColumns:'repeat(12,1fr)',
             gridTemplateRows: computeGridTemplateRows(modules.filter(m=>m.visible)),
-            gridAutoRows: '80px',
+            gridAutoRows: 'minmax(80px, auto)',
             gap:'1rem',
             padding:'1.25rem 1.5rem', boxSizing:'border-box',
-            alignContent:'start',
           }}>
             {gridItems.map(item=>{
               if(item.kind==='slot') {
@@ -1018,6 +1140,7 @@ export default function DashboardAdmin() {
                   onDragOver={()=>handleCardDragOver(idx)}
                   onDrop={()=>handleCardDrop(idx)}
                   onDragEnd={handleDragEnd}
+                  onResizeStart={e=>handleResizeStart(mod, e)}
                 >
                   <ChartErrorBoundary key={mod.id}>
                     <ChartContent mod={mod} data={moduleData[mod.id]||[]} kpi={kpiData} t={t}/>
@@ -1057,6 +1180,18 @@ export default function DashboardAdmin() {
       {/* Close slot picker when clicking outside */}
       {activeSlot !== null && (
         <div style={{ position:'fixed', inset:0, zIndex:99 }} onClick={()=>setActiveSlot(null)}/>
+      )}
+
+      {/* Resize drag size indicator */}
+      {resizeDrag && (
+        <div style={{
+          position:'fixed', top: resizeDrag.y - 36, left: resizeDrag.x + 14,
+          background:'#1e293b', color:'#93c5fd', border:'1px solid rgba(59,130,246,0.4)',
+          borderRadius:'5px', padding:'2px 10px', fontSize:'0.72rem', fontWeight:700,
+          zIndex:1000, pointerEvents:'none', boxShadow:'0 4px 12px rgba(0,0,0,0.4)',
+        }}>
+          {resizeDrag.size}
+        </div>
       )}
 
       {/* ── Inline editor modal ── */}

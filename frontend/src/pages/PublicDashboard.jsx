@@ -91,10 +91,10 @@ function computeGridTemplateRows(modules) {
   });
   if (rowTypes.length) rows.push(rowTypes);
   return rows.map(types => {
-    if (types.every(t => t === 'kpi'))                    return '0.5fr';
-    if (types.some(t => t === 'map'))                     return '2fr';
-    if (types.some(t => t === 'pie' || t === 'donut'))    return '1.8fr';
-    return '1fr';
+    if (types.every(t => t === 'kpi'))                    return 'minmax(90px, 0.5fr)';
+    if (types.some(t => t === 'map'))                     return 'minmax(400px, 4fr)';
+    if (types.some(t => t === 'pie' || t === 'donut'))    return 'minmax(220px, 1.8fr)';
+    return 'minmax(180px, 1fr)';
   }).join(' ');
 }
 
@@ -148,11 +148,11 @@ function Spinner({ t }) {
 function KPIContent({ mod, kpi }) {
   const raw = kpi ? kpi[mod.kpiField || 'total_incidents'] : null;
   return (
-    <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100%', gap:'0.4rem', padding:'0.5rem 0' }}>
-      <div style={{ fontSize:'2.6rem', fontWeight:800, color: mod.color || '#3b82f6', lineHeight:1 }}>
+    <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100%', gap:'0.15rem', padding:'0.2rem 0.5rem 0.55rem' }}>
+      <div style={{ fontSize:'1.8rem', fontWeight:800, color: mod.color || '#3b82f6', lineHeight:1.1, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:'100%' }}>
         {raw !== null && raw !== undefined ? fmt(raw) : '—'}
       </div>
-      <div style={{ fontSize:'0.78rem', color:'inherit', opacity:0.65, textAlign:'center' }}>
+      <div style={{ fontSize:'0.68rem', color:'inherit', opacity:0.65, textAlign:'center', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:'100%' }}>
         {KPI_META[mod.kpiField] || mod.kpiField}
       </div>
     </div>
@@ -166,9 +166,11 @@ class ChartErrorBoundary extends Component {
   componentDidCatch(e) { console.error('Chart render error:', e); }
   render() {
     if (this.state.error) {
+      const msg = this.state.error?.message || String(this.state.error);
       return (
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100%', minHeight:'60px', color:'#f87171', fontSize:'0.72rem', textAlign:'center', padding:'0.5rem' }}>
-          Chart error
+        <div style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', height:'100%', minHeight:'60px', color:'#f87171', fontSize:'0.72rem', textAlign:'center', padding:'0.5rem', gap:'4px' }}>
+          <span style={{ fontWeight:700 }}>Chart error</span>
+          <span style={{ opacity:0.8, fontSize:'0.65rem', maxWidth:'100%', wordBreak:'break-word' }}>{msg}</span>
         </div>
       );
     }
@@ -267,9 +269,11 @@ function ChartContent({ mod, data, kpi, t }) {
   }
 
   if (mod.type === 'pie' || mod.type === 'donut') {
+    const FACTORY_COLORS = ['#4100F5','#CDF564','#9BF0E1','#F037A5','#FF4632','#191414'];
+    const piePalette = mod.palette === 'factory' ? FACTORY_COLORS : undefined;
     return (
       <Suspense fallback={<Spinner t={t} />}>
-        <CustomPieChart data={data} donut={mod.type === 'donut'} theme={t} />
+        <CustomPieChart data={data} donut={mod.type === 'donut'} theme={t} palette={piePalette} />
       </Suspense>
     );
   }
@@ -312,6 +316,7 @@ function ChartContent({ mod, data, kpi, t }) {
 function ModuleCard({ mod, t, loading, children }) {
   const cols    = SIZE_COLS[mod.size] || 6;
   const isKpi   = mod.type === 'kpi';
+  const isMap   = mod.type === 'map';
 
   return (
     <div style={{
@@ -319,7 +324,7 @@ function ModuleCard({ mod, t, loading, children }) {
       background: t.cardBg,
       borderRadius: '12px',
       border: `1px solid ${t.cardBorder}`,
-      padding: isKpi ? '1.25rem 1rem' : '1rem',
+      padding: isKpi ? '0.6rem 1rem' : '1rem',
       display:'flex', flexDirection:'column',
       height: '100%', overflow:'hidden', boxSizing:'border-box',
     }}>
@@ -333,7 +338,7 @@ function ModuleCard({ mod, t, loading, children }) {
           {mod.title}
         </div>
       )}
-      <div style={{ flex:1, minHeight:0, display:'flex', flexDirection:'column' }}>
+      <div style={{ flex:1, minHeight:0, display:'flex', flexDirection:'column', paddingBottom:'0.5rem' }}>
         {loading ? <Spinner t={t} /> : children}
       </div>
     </div>
@@ -486,7 +491,7 @@ export default function PublicDashboard() {
     <div style={{
       background: t.bg, height:'100vh', overflow:'hidden',
       display:'flex', flexDirection:'column',
-      fontFamily:'"Inter",-apple-system,sans-serif', color: t.text,
+      fontFamily:'"Helvetica Neue",Helvetica', color: t.text,
     }}>
 
       {/* ── HEADER ── */}
@@ -580,12 +585,13 @@ export default function PublicDashboard() {
         </div>
       )}
 
-      {/* ── DASHBOARD GRID — fills remaining viewport, no scroll ── */}
+      {/* ── DASHBOARD GRID ── */}
       <div style={{
-        flex:1, overflow:'hidden',
+        flex:1, overflow:'auto',
         display:'grid', gridTemplateColumns:'repeat(12,1fr)',
         gridTemplateRows: computeGridTemplateRows(modules),
         gap:'1rem', padding:'1.25rem 1.5rem', boxSizing:'border-box',
+        alignContent:'start',
       }}>
         {modules.map(mod => (
           <ModuleCard key={mod.id} mod={mod} t={t} loading={loading[mod.id]}>

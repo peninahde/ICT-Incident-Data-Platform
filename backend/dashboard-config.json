@@ -49,10 +49,31 @@
       "groupBy": "country",
       "metric": "count",
       "limit": 300,
-      "size": "full",
-      "color": "#3b82f6",
+      "size": "large",
+      "color": "#9BF0E1",
       "visible": true,
       "sortOrder": 4
+    },
+    {
+      "id": "m-1781635780777-rqi5",
+      "type": "bar",
+      "title": "Bar Chart",
+      "size": "small",
+      "color": "#CDF564",
+      "visible": true,
+      "limit": 15,
+      "metric": "count",
+      "sortOrder": 5,
+      "filters": {
+        "dateStart": "",
+        "dateEnd": "",
+        "country": "",
+        "region": "",
+        "attacktype1": "",
+        "targtype1": "",
+        "weaptype1": ""
+      },
+      "groupBy": "country"
     },
     {
       "id": "7",
@@ -61,21 +82,21 @@
       "groupBy": "year",
       "metric": "count",
       "limit": 50,
-      "size": "large",
-      "color": "#10b981",
+      "size": "medium",
+      "color": "#F037A5",
       "visible": true,
-      "sortOrder": 5
+      "sortOrder": 6
     },
     {
       "id": "m-1781630705869-9ind",
       "type": "pie",
       "title": "Pie Chart",
       "size": "medium",
-      "color": "#3b82f6",
+      "color": "#4100F5",
       "visible": true,
       "limit": 10,
       "metric": "count",
-      "sortOrder": 6,
+      "sortOrder": 7,
       "filters": {
         "dateStart": "",
         "dateEnd": "",
@@ -95,9 +116,9 @@
       "metric": "count",
       "limit": 10,
       "size": "medium",
-      "color": "#f59e0b",
+      "color": "#FF4632",
       "visible": true,
-      "sortOrder": 7
+      "sortOrder": 8
     },
     {
       "id": "11",
@@ -106,10 +127,10 @@
       "groupBy": "year",
       "metric": "nkill",
       "limit": 50,
-      "size": "large",
-      "color": "#ef4444",
+      "size": "medium",
+      "color": "#4100F5",
       "visible": true,
-      "sortOrder": 8
+      "sortOrder": 9
     }
   ]
 }
