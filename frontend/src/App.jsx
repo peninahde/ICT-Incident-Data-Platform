@@ -1,4 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
 import Layout from './components/Layout';
 import PublicDashboard from './pages/PublicDashboard';
 import SupersetDashboard from './pages/SupersetDashboard';
@@ -6,27 +8,55 @@ import DashboardAdmin from './pages/DashboardAdmin';
 import DataEntry from './pages/DataEntry';
 import Codebook from './pages/Codebook';
 import CodebookDetail from './pages/CodebookDetail';
+import AdminReview from './pages/AdminReview';
+import Login from './pages/Login';
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        {/* Public homepage — internal dashboard system */}
-        <Route path="/" element={<PublicDashboard />} />
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          {/* Public — accessible to everyone */}
+          <Route path="/" element={<PublicDashboard />} />
+          <Route path="/login" element={<Login />} />
 
-        {/* V1 fallback — Superset embedded dashboard (kept on the back burner) */}
-        <Route path="/dashboard-v1" element={<SupersetDashboard />} />
+          {/* V1 fallback */}
+          <Route path="/dashboard-v1" element={<SupersetDashboard />} />
 
-        {/* Dashboard admin — full-screen like public dashboard, no Layout wrapper */}
-        <Route path="/dashboard-admin" element={<DashboardAdmin />} />
+          {/* Admin only — full-screen, no Layout wrapper */}
+          <Route path="/dashboard-admin" element={
+            <ProtectedRoute roles={['admin']}>
+              <DashboardAdmin />
+            </ProtectedRoute>
+          } />
 
-        {/* Authenticated app pages — wrapped in the Layout shell */}
-        <Route path="/" element={<Layout />}>
-          <Route path="data-entry"      element={<DataEntry />} />
-          <Route path="codebook"        element={<Codebook />} />
-          <Route path="codebook/:id"    element={<CodebookDetail />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+          {/* Authenticated app pages — wrapped in Layout */}
+          <Route path="/" element={
+            <ProtectedRoute roles={['admin', 'authenticated']}>
+              <Layout />
+            </ProtectedRoute>
+          }>
+            <Route path="data-entry" element={<DataEntry />} />
+
+            {/* Admin only pages */}
+            <Route path="codebook" element={
+              <ProtectedRoute roles={['admin']}>
+                <Codebook />
+              </ProtectedRoute>
+            } />
+            <Route path="codebook/:id" element={
+              <ProtectedRoute roles={['admin']}>
+                <CodebookDetail />
+              </ProtectedRoute>
+            } />
+            <Route path="admin/review" element={
+              <ProtectedRoute roles={['admin']}>
+                <AdminReview />
+              </ProtectedRoute>
+            } />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

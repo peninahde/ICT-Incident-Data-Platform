@@ -1,16 +1,19 @@
 import { NavLink } from 'react-router-dom';
-import { FileInput, BookOpen, LayoutDashboard } from 'lucide-react';
+import { FileInput, BookOpen, LayoutDashboard, ClipboardCheck } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 export default function Sidebar({ isOpen, toggleSidebar }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const sidebarWidth = 240;
 
   const sidebarStyle = {
     width: isOpen ? `${sidebarWidth}px` : '0px',
-    backgroundColor: '#112a5c', 
+    backgroundColor: '#112a5c',
     color: '#94a3b8',
     display: 'flex',
     flexDirection: 'column',
-    height: '100%', 
+    height: '100%',
     transition: 'width 0.2s cubic-bezier(0.4, 0, 0.2, 1), padding 0.2s, opacity 0.2s',
     borderRight: isOpen ? '1px solid rgba(255,255,255,0.08)' : 'none',
     overflow: 'hidden',
@@ -49,7 +52,7 @@ export default function Sidebar({ isOpen, toggleSidebar }) {
     gap: '0.75rem',
     padding: '0.65rem 1rem',
     color: isActive ? '#ffffff' : '#94a3b8',
-    backgroundColor: isActive ? '#0b1c3f' : 'transparent', 
+    backgroundColor: isActive ? '#0b1c3f' : 'transparent',
     textDecoration: 'none',
     borderRadius: '6px',
     marginBottom: '0.35rem',
@@ -58,15 +61,25 @@ export default function Sidebar({ isOpen, toggleSidebar }) {
     transition: 'all 0.15s ease'
   });
 
+  const sectionLabel = {
+    fontSize: '0.65rem',
+    fontWeight: 700,
+    color: 'rgba(255,255,255,0.3)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.8px',
+    padding: '0 0.5rem',
+    marginTop: '1.25rem',
+    marginBottom: '0.5rem'
+  };
+
   return (
     <aside style={sidebarStyle}>
       <div style={brandContainerStyle}>
-        {/* CHANGE THE SIDEBAR SECTION HEADER HERE */}
         <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'rgba(255,255,255,0.6)', letterSpacing: '0.8px' }}>
           NAVIGATION
         </span>
-        <button 
-          onClick={toggleSidebar} 
+        <button
+          onClick={toggleSidebar}
           style={arrowButtonStyle}
           title="Hide Sidebar"
           onMouseEnter={(e) => e.target.style.backgroundColor = 'rgba(255,255,255,0.08)'}
@@ -81,16 +94,29 @@ export default function Sidebar({ isOpen, toggleSidebar }) {
           <FileInput size={16} />
           <span>Incident Intake</span>
         </NavLink>
-        <NavLink to="/codebook" style={linkStyle}>
-          <BookOpen size={16} />
-          <span>Codebook Registry</span>
-        </NavLink>
-        <NavLink to="/dashboard-admin" style={linkStyle}>
-          <LayoutDashboard size={16} />
-          <span>Dashboard Config</span>
-        </NavLink>
+
+        {isAdmin && (
+          <>
+            <div style={sectionLabel}>Admin</div>
+
+            <NavLink to="/admin/review" style={linkStyle}>
+              <ClipboardCheck size={16} />
+              <span>Review Submissions</span>
+            </NavLink>
+
+            <NavLink to="/codebook" style={linkStyle}>
+              <BookOpen size={16} />
+              <span>Codebook Registry</span>
+            </NavLink>
+
+            <NavLink to="/dashboard-admin" style={linkStyle}>
+              <LayoutDashboard size={16} />
+              <span>Dashboard Config</span>
+            </NavLink>
+          </>
+        )}
       </nav>
-      
+
       <div style={{ padding: '0.5rem 1rem', fontSize: '0.75rem', color: 'rgba(255,255,255,0.3)' }}>
         System v1.0.0
       </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Globe, Shield, Users, Target, FileText, CheckCircle, Edit2, Lock } from 'lucide-react';
+import { X, Globe, Shield, Users, Target, FileText, CheckCircle, Edit2, Lock, AlertTriangle, ClipboardCheck } from 'lucide-react';
 
 export default function IncidentModal({
   isOpen,
@@ -8,13 +8,23 @@ export default function IncidentModal({
   formData,
   setFormData,
   isEditing,
-  setIsEditing
+  setIsEditing,
+  userRole,
+  onPendingSubmitted
 }) {
   const [activeTab, setActiveTab] = useState('context');
   const [activeDropdownField, setActiveDropdownField] = useState(null);
   const [allOptionsCache, setAllOptionsCache] = useState({});
   const [isFetching, setIsFetching] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingSuccess, setPendingSuccess] = useState(false);
+  const [codebookRequestField, setCodebookRequestField] = useState(null);
+
+  const isAdmin = userRole === 'admin';
+  const getAuthHeader = () => {
+    const token = localStorage.getItem('iated_token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
 
   const handleFieldFocus = async (fieldId) => {
     // 🌍 THE MASTER UI WHITELIST: Every field here gets a dropdown menu!
@@ -280,12 +290,23 @@ export default function IncidentModal({
                 <div style={{ padding: '0.75rem', fontSize: '0.8rem', textAlign: 'center' }}>
                   {['provstate', 'city'].includes(field.id) ? (
                     <span style={{ color: '#64748b', fontStyle: 'italic' }}>No existing match — your entry will be saved as typed</span>
-                  ) : (
+                  ) : isAdmin ? (
                     <div>
                       <div style={{ color: '#94a3b8', marginBottom: '0.4rem' }}>No matches in codebook.</div>
-                      <div style={{ color: '#b45309', fontWeight: 600, fontSize: '0.75rem', backgroundColor: '#fef3c7', padding: '0.4rem 0.6rem', borderRadius: '4px', border: '1px solid #fde68a' }}>
-                        ⚠️ New values must be added to the codebook by an admin first.
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#b45309', fontWeight: 600, fontSize: '0.75rem', backgroundColor: '#fef3c7', padding: '0.4rem 0.6rem', borderRadius: '4px', border: '1px solid #fde68a' }}>
+                        <AlertTriangle size={12} /> Add this value in the Codebook Registry first.
                       </div>
+                    </div>
+                  ) : (
+                    <div>
+                      <div style={{ color: '#94a3b8', marginBottom: '0.5rem' }}>No matches in codebook.</div>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => { e.preventDefault(); setCodebookRequestField(field.label || field.id); setActiveDropdownField(null); }}
+                        style={{ fontSize: '0.75rem', fontWeight: 600, color: '#1d4ed8', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '4px', padding: '0.35rem 0.65rem', cursor: 'pointer' }}
+                      >
+                        Request new code from admin
+                      </button>
                     </div>
                   )}
                 </div>
@@ -297,7 +318,32 @@ export default function IncidentModal({
     });
   };
 
+  if (pendingSuccess) {
+    return (
+      <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.4)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000 }}>
+        <div style={{ backgroundColor: '#ffffff', borderRadius: '16px', padding: '2.5rem', textAlign: 'center', maxWidth: '400px', width: '90%', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1rem' }}>
+            <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <ClipboardCheck size={28} color="#16a34a" />
+            </div>
+          </div>
+          <h2 style={{ fontSize: '1.2rem', fontWeight: 700, color: '#0f172a', margin: '0 0 0.5rem 0' }}>Submitted for Review</h2>
+          <p style={{ color: '#64748b', fontSize: '0.9rem', margin: '0 0 1.5rem 0' }}>
+            Your entry has been submitted and is awaiting admin approval. You can track its status in the "Your Pending Submissions" section.
+          </p>
+          <button
+            onClick={() => { setPendingSuccess(false); onClose(); }}
+            style={{ padding: '0.65rem 1.5rem', borderRadius: '8px', border: 'none', backgroundColor: '#112a5c', color: '#ffffff', fontWeight: 700, cursor: 'pointer', fontSize: '0.9rem' }}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
+    <>
     <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(15,23,42,0.4)', backdropFilter: 'blur(3px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000 }}>
       <style>{`
         input, textarea, select {
@@ -410,9 +456,9 @@ export default function IncidentModal({
 
           {/* DOCK ACTION CONTROL CONTROLS FOOTER */}
           <div style={{ padding: '1rem 1.5rem', borderTop: '1px solid #f1f5f9', backgroundColor: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
-            {/* DELETE — only show for existing records in read-only mode */}
+            {/* DELETE — admin only, existing records in read-only mode */}
             <div>
-              {currentRecordId && !isEditing && (
+              {isAdmin && currentRecordId && !isEditing && (
                 confirmDelete ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <span style={{ fontSize: '0.8rem', color: '#991b1b', fontWeight: 600 }}>Delete this record?</span>
@@ -420,7 +466,10 @@ export default function IncidentModal({
                       type="button"
                       onClick={async () => {
                         try {
-                          const res = await fetch(`http://localhost:5001/api/incidents/${currentRecordId}`, { method: 'DELETE' });
+                          const res = await fetch(`http://localhost:5001/api/incidents/${currentRecordId}`, {
+                            method: 'DELETE',
+                            headers: getAuthHeader()
+                          });
                           if (res.ok) { onClose(); window.location.reload(); }
                           else console.error("Delete failed");
                         } catch (err) { console.error("Delete error:", err); }
@@ -503,14 +552,22 @@ export default function IncidentModal({
                         }
                         const response = await fetch(url, {
                           method,
-                          headers: { 'Content-Type': 'application/json' },
+                          headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
                           body: JSON.stringify(submittable)
                         });
 
                         if (response.ok) {
-                          setIsEditing(false);
-                          onClose(); 
-                          window.location.reload(); 
+                          const result = await response.json();
+                          if (result.pending) {
+                            // Authenticated user: entry queued for approval
+                            setIsEditing(false);
+                            setPendingSuccess(true);
+                            if (onPendingSubmitted) onPendingSubmitted();
+                          } else {
+                            setIsEditing(false);
+                            onClose();
+                            window.location.reload();
+                          }
                         } else {
                           const err = await response.json();
                           console.error("Save failed:", err);
@@ -532,5 +589,27 @@ export default function IncidentModal({
         </form>
       </div>
     </div>
+
+    {/* Codebook request popup for non-admin users */}
+    {codebookRequestField && (
+      <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 3000 }}>
+        <div style={{ backgroundColor: '#ffffff', borderRadius: '12px', padding: '1.75rem', maxWidth: '380px', width: '90%', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.3)' }}>
+          <h3 style={{ margin: '0 0 0.75rem 0', color: '#0f172a', fontSize: '1rem', fontWeight: 700 }}>
+            New Code Required
+          </h3>
+          <p style={{ margin: '0 0 1.25rem 0', color: '#64748b', fontSize: '0.875rem', lineHeight: 1.5 }}>
+            The value you entered for <strong>{codebookRequestField}</strong> does not exist in the codebook.
+            Please request from the admin a new code for this entry before submitting.
+          </p>
+          <button
+            onClick={() => setCodebookRequestField(null)}
+            style={{ width: '100%', padding: '0.65rem', borderRadius: '8px', border: 'none', backgroundColor: '#112a5c', color: '#ffffff', fontWeight: 700, cursor: 'pointer', fontSize: '0.875rem' }}
+          >
+            Understood
+          </button>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

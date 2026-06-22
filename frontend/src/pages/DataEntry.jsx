@@ -1,5 +1,6 @@
-import { fetchFilteredGridData } from '../utils/api';
-import { useState, useMemo, useRef } from 'react';
+import { fetchFilteredGridData, fetchUserPending } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { Search, Plus, X, SlidersHorizontal, Check, Download, FileSpreadsheet, Copy, ChevronDown } from 'lucide-react';
 // 👇 Link up your brand new modal component
 import IncidentModal from './IncidentModal';
@@ -30,6 +31,16 @@ export default function DataEntry() {
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [copyConfirmed, setCopyConfirmed] = useState(false);
   const exportRef = useRef(null);
+
+  // Pending submissions (for authenticated users)
+  const { user } = useAuth();
+  const [pendingRecords, setPendingRecords] = useState([]);
+
+  useEffect(() => {
+    if (user) {
+      fetchUserPending().then(setPendingRecords);
+    }
+  }, [user]);
 
   // Comprehensive Form State mapped to your exact SQL CREATE TABLE schema fields
   const [formData, setFormData] = useState({
@@ -533,6 +544,61 @@ export default function DataEntry() {
         </div>
       )}
 
+      {/* PENDING SUBMISSIONS — visible to interns for their own submissions */}
+      {user?.role === 'authenticated' && pendingRecords.length > 0 && (
+        <div style={{ marginBottom: '1.5rem' }}>
+          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#92400e', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>
+            Your Pending Submissions
+          </div>
+          <div style={{ backgroundColor: '#ffffff', border: '1px solid #fde68a', borderRadius: '12px', overflow: 'hidden' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.825rem', tableLayout: 'fixed' }}>
+              <thead>
+                <tr style={{ backgroundColor: '#fffbeb', borderBottom: '1px solid #fde68a' }}>
+                  <th style={{ padding: '0.6rem 0.75rem', fontWeight: 600, color: '#92400e', width: '120px' }}>Submitted</th>
+                  <th style={{ padding: '0.6rem 0.75rem', fontWeight: 600, color: '#92400e', width: '110px' }}>Country</th>
+                  <th style={{ padding: '0.6rem 0.75rem', fontWeight: 600, color: '#92400e', width: '95px' }}>Date</th>
+                  <th style={{ padding: '0.6rem 0.75rem', fontWeight: 600, color: '#92400e' }}>Summary</th>
+                  <th style={{ padding: '0.6rem 0.75rem', fontWeight: 600, color: '#92400e', width: '100px', textAlign: 'center' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingRecords.map(p => {
+                  const d = p.incident_data || {};
+                  const statusColors = {
+                    pending: { bg: '#fef3c7', color: '#92400e', border: '#fde68a' },
+                    approved: { bg: '#d1fae5', color: '#065f46', border: '#6ee7b7' },
+                    denied: { bg: '#fee2e2', color: '#991b1b', border: '#fca5a5' }
+                  };
+                  const sc = statusColors[p.status] || statusColors.pending;
+                  return (
+                    <tr key={p.id} style={{ borderBottom: '1px solid #fef3c7' }}>
+                      <td style={{ padding: '0.5rem 0.75rem', color: '#78350f' }}>
+                        {new Date(p.submitted_at).toLocaleDateString()}
+                      </td>
+                      <td style={{ padding: '0.5rem 0.75rem', color: '#334155' }}>{d.country || '—'}</td>
+                      <td style={{ padding: '0.5rem 0.75rem', color: '#334155' }}>{d.date || '—'}</td>
+                      <td style={{ padding: '0.5rem 0.75rem', color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {d.summary || '—'}
+                        {p.status === 'denied' && p.denial_reason && (
+                          <span style={{ marginLeft: '0.5rem', fontSize: '0.72rem', color: '#dc2626' }}>
+                            Reason: {p.denial_reason}
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', padding: '0.2rem 0.6rem', borderRadius: '20px', backgroundColor: sc.bg, color: sc.color, border: `1px solid ${sc.border}` }}>
+                          {p.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* COMPACT HIGH-DENSITY GRID TABLE */}
       <div style={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
         <div style={{ overflowX: 'auto', width: '100%' }}>
@@ -582,7 +648,7 @@ export default function DataEntry() {
       </div>
 
       {/* Clean, single-line Modal Hookup down here 👇 */}
-      <IncidentModal 
+      <IncidentModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         currentRecordId={currentRecordId}
@@ -590,6 +656,8 @@ export default function DataEntry() {
         setFormData={setFormData}
         isEditing={isEditing}
         setIsEditing={setIsEditing}
+        userRole={user?.role}
+        onPendingSubmitted={() => fetchUserPending().then(setPendingRecords)}
       />
     </div>
   );

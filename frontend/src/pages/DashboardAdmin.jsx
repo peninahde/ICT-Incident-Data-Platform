@@ -974,8 +974,10 @@ export default function DashboardAdmin() {
   const saveConfig = async () => {
     setSaveStatus('saving');
     try {
+      const token = localStorage.getItem('iated_token');
       const res=await fetch(`${BACKEND}/api/dashboard/config`,{
-        method:'POST', headers:{'Content-Type':'application/json'},
+        method:'POST',
+        headers:{'Content-Type':'application/json', ...(token ? {Authorization:`Bearer ${token}`} : {})},
         body:JSON.stringify({...config,modules:config.modules.map((m,i)=>({...m,sortOrder:i}))}),
       });
       if(!res.ok) throw new Error();

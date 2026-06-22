@@ -63,9 +63,10 @@ export default function CodebookDetail() {
         ? { parent_code: parentCode.trim(), code: code.trim(), value: value.trim() }
         : { code: code.trim(), value: value.trim() };
 
+      const token = localStorage.getItem('iated_token');
       const res = await fetch(`${BACKEND}/api/codebook/entry/${id}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify(body),
       });
 

@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { Lock } from 'lucide-react';
 
 const CODEBOOKS = [
   { name: 'Attack Type', id: 'attacktype1' },
@@ -17,6 +19,21 @@ const CODEBOOKS = [
 const Codebook = () => {
   const [viewMode, setViewMode] = useState('grid');
   const navigate = useNavigate();
+  const { user } = useAuth();
+
+  if (user?.role !== 'admin') {
+    return (
+      <div style={{ fontFamily: '"Inter", -apple-system, sans-serif', padding: '3rem 2rem', textAlign: 'center', color: '#64748b' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1rem' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Lock size={24} color="#64748b" />
+          </div>
+        </div>
+        <h2 style={{ color: '#0f172a', marginBottom: '0.5rem' }}>Admin Access Required</h2>
+        <p>The Codebook Registry is only accessible to administrators.</p>
+      </div>
+    );
+  }
 
   return (
     // Reusing the same wrapper div style from DataEntry.jsx

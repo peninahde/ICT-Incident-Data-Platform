@@ -3,6 +3,7 @@ const { Pool } = require('pg');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 require('dotenv').config({ path: path.join(__dirname, '../.devcontainer/.env') });
 
@@ -16,31 +17,350 @@ const pool = new Pool({
     connectionString: process.env.DATABASE_URL
 });
 
+// ─── AUTH HELPERS ─────────────────────────────────────────────────────────────
+
+const activeSessions = new Map(); // token -> user object
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, hash] = stored.split(':');
+  const verify = crypto.scryptSync(password, salt, 64).toString('hex');
+  return verify === hash;
+}
+
+function generateToken() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function requireAuth(...roles) {
+  return async (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    const token = authHeader.slice(7);
+    const user = activeSessions.get(token);
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid or expired session' });
+    }
+    if (roles.length > 0 && !roles.includes(user.role)) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+    req.user = user;
+    next();
+  };
+}
+
+// ─── DB INITIALIZATION ────────────────────────────────────────────────────────
+
 pool.connect((err, client, release) => {
     if (err) return console.error('❌ DATABASE CONNECTION CRASH:', err.stack);
     console.log('✅ Connected to PostgreSQL database successfully!');
     release();
+    initAuthTables();
 });
+
+async function initAuthTables() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('admin', 'authenticated')),
+        name TEXT NOT NULL
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS pending_incidents (
+        id SERIAL PRIMARY KEY,
+        submitted_by INTEGER REFERENCES users(id),
+        submitted_at TIMESTAMP DEFAULT NOW(),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'denied')),
+        reviewed_by INTEGER REFERENCES users(id),
+        reviewed_at TIMESTAMP,
+        incident_data JSONB NOT NULL,
+        denial_reason TEXT
+      )
+    `);
+    const adminCheck = await pool.query('SELECT id FROM users WHERE email = $1', ['admin@iated.org']);
+    if (adminCheck.rows.length === 0) {
+      await pool.query('INSERT INTO users (email, password_hash, role, name) VALUES ($1, $2, $3, $4)',
+        ['admin@iated.org', hashPassword('***REMOVED***'), 'admin', 'System Administrator']);
+      console.log('✅ Seeded admin: admin@iated.org / ***REMOVED***');
+    }
+    const internCheck = await pool.query('SELECT id FROM users WHERE email = $1', ['intern@iated.org']);
+    if (internCheck.rows.length === 0) {
+      await pool.query('INSERT INTO users (email, password_hash, role, name) VALUES ($1, $2, $3, $4)',
+        ['intern@iated.org', hashPassword('***REMOVED***'), 'authenticated', 'Research Intern']);
+      console.log('✅ Seeded intern: intern@iated.org / ***REMOVED***');
+    }
+    console.log('✅ Auth tables ready');
+  } catch (err) {
+    console.error('Failed to initialize auth tables:', err);
+  }
+}
+
+// ─── SHARED INSERT HELPER ─────────────────────────────────────────────────────
+
+async function insertIncidentData(data) {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const datePrefix = `${yyyy}${mm}${dd}`;
+  const countRes = await pool.query(
+    `SELECT COUNT(*) FROM "iated_data" WHERE "ID" LIKE $1`,
+    [datePrefix + '%']
+  );
+  const seq = String(parseInt(countRes.rows[0].count) + 1).padStart(4, '0');
+  const systemId = datePrefix + seq;
+
+  let validatedDate = null;
+  if (data.date && data.date.trim() !== '') {
+    const parsedDate = new Date(data.date);
+    if (!isNaN(parsedDate.getTime())) {
+      const year = parsedDate.getFullYear();
+      const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+      const day = String(parsedDate.getDate()).padStart(2, '0');
+      validatedDate = `${year}-${month}-${day}`;
+    }
+  }
+
+  const parseYesNo = (val) => val === 'Yes' ? 1 : (val === 'No' ? 0 : null);
+  const parseDoubter = (val) => val === 'Doubt' ? '1' : (val === 'Terrorism' ? '0' : null);
+  const numOrNull = (v) => (v !== undefined && v !== null && v !== '') ? Number(v) : null;
+  const strOrNull = (v) => (v && String(v).trim() !== '') ? String(v).trim() : null;
+
+  const queryText = `
+    INSERT INTO "iated_data" (
+      "ID", "date", "dayweek", "provstate", "city", "summary", "motive", "polmov",
+      "cite1", "cite2", "cite3", "Intern Name", "Review by",
+      "socmed_link", "helper", "query",
+      "soctype1", "soctype2", "soctype3",
+      "nkill", "nkillter", "nwound", "nwoundter", "terage",
+      "crit1", "crit2", "crit3", "success", "doubter",
+      "crim", "socmed", "announce",
+      "imstat", "country", "region", "countryres", "ternat", "ternat2",
+      "tersex", "marstat",
+      "attacktype1", "attacktype2",
+      "targtype1", "targtype2",
+      "weaptype1", "weaptype2",
+      "targsubtype1", "targsubtype2",
+      "weapsubtype1", "weapsubtype2"
+    ) VALUES (
+      $1,  $2,  $3,  $4,  $5,  $6,  $7,  $8,
+      $9,  $10, $11, $12, $13,
+      $14, $15, $16,
+      $17, $18, $19,
+      $20, $21, $22, $23, $24,
+      $25, $26, $27, $28, $29,
+      $30, $31, $32,
+      (SELECT code FROM im_stat_lookup      WHERE value = $33 LIMIT 1),
+      (SELECT code FROM country_lookup      WHERE value = $34 LIMIT 1),
+      (SELECT code FROM region_lookup       WHERE value = $35 LIMIT 1),
+      (SELECT code FROM country_lookup      WHERE value = $36 LIMIT 1),
+      (SELECT code FROM country_lookup      WHERE value = $37 LIMIT 1),
+      (SELECT code FROM country_lookup      WHERE value = $38 LIMIT 1),
+      (SELECT code FROM ter_sex_lookup      WHERE value = $39 LIMIT 1),
+      (SELECT code FROM mar_stat_lookup     WHERE value = $40 LIMIT 1),
+      (SELECT code FROM attack_type_lookup  WHERE value = $41 LIMIT 1),
+      (SELECT code FROM attack_type_lookup  WHERE value = $42 LIMIT 1),
+      (SELECT code FROM targ_type_lookup    WHERE value = $43 LIMIT 1),
+      (SELECT code FROM targ_type_lookup    WHERE value = $44 LIMIT 1),
+      (SELECT code FROM weap_type_lookup    WHERE value = $45 LIMIT 1),
+      (SELECT code FROM weap_type_lookup    WHERE value = $46 LIMIT 1),
+      (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $47 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $43 LIMIT 1) LIMIT 1),
+      (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $48 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $44 LIMIT 1) LIMIT 1),
+      (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $49 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $45 LIMIT 1) LIMIT 1),
+      (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $50 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $46 LIMIT 1) LIMIT 1)
+    ) RETURNING *;
+  `;
+
+  const values = [
+    systemId,                    // $1
+    validatedDate,               // $2
+    numOrNull(data.dayweek),     // $3
+    strOrNull(data.provstate),   // $4
+    strOrNull(data.city),        // $5
+    strOrNull(data.summary),     // $6
+    strOrNull(data.motive),      // $7
+    strOrNull(data.polmov),      // $8
+    strOrNull(data.cite1),       // $9
+    strOrNull(data.cite2),       // $10
+    strOrNull(data.cite3),       // $11
+    strOrNull(data.intern_name), // $12
+    strOrNull(data.review_by),   // $13
+    strOrNull(data.socmed_link), // $14
+    strOrNull(data.helper),      // $15
+    strOrNull(data.query),       // $16
+    strOrNull(data.soctype1),    // $17
+    strOrNull(data.soctype2),    // $18
+    strOrNull(data.soctype3),    // $19
+    numOrNull(data.nkill),       // $20
+    numOrNull(data.nkillter),    // $21
+    strOrNull(data.nwound),      // $22
+    numOrNull(data.nwoundter),   // $23
+    strOrNull(data.terage),      // $24
+    parseYesNo(data.crit1),      // $25
+    parseYesNo(data.crit2),      // $26
+    parseYesNo(data.crit3),      // $27
+    parseYesNo(data.success),    // $28
+    parseDoubter(data.doubter),  // $29
+    parseYesNo(data.crim),       // $30
+    parseYesNo(data.socmed),     // $31
+    parseYesNo(data.announce),   // $32
+    strOrNull(data.imstat),      // $33
+    strOrNull(data.country),     // $34
+    strOrNull(data.region),      // $35
+    strOrNull(data.countryres),  // $36
+    strOrNull(data.ternat),      // $37
+    strOrNull(data.ternat2),     // $38
+    strOrNull(data.tersex),      // $39
+    strOrNull(data.marstat),     // $40
+    strOrNull(data.attacktype1), // $41
+    strOrNull(data.attacktype2), // $42
+    strOrNull(data.targtype1),   // $43
+    strOrNull(data.targtype2),   // $44
+    strOrNull(data.weaptype1),   // $45
+    strOrNull(data.weaptype2),   // $46
+    strOrNull(data.targsubtype1),// $47
+    strOrNull(data.targsubtype2),// $48
+    strOrNull(data.weapsubtype1),// $49
+    strOrNull(data.weapsubtype2) // $50
+  ];
+
+  return await pool.query(queryText, values);
+}
+
+// ─── REQUEST LOGGER ───────────────────────────────────────────────────────────
 
 app.use((req, res, next) => {
     console.log(`DEBUG: Received request for ${req.method} ${req.url}`);
     next();
 });
 
-// Dedicated endpoint for intake form dropdowns (flags only)
+// ─── AUTH ENDPOINTS ───────────────────────────────────────────────────────────
+
+app.post('/api/auth/login', async (req, res) => {
+  const { email, password } = req.body;
+  if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
+  try {
+    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase().trim()]);
+    const user = result.rows[0];
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+    const token = generateToken();
+    const sessionUser = { id: user.id, email: user.email, name: user.name, role: user.role };
+    activeSessions.set(token, sessionUser);
+    res.json({ token, user: sessionUser });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ error: 'Login failed' });
+  }
+});
+
+app.get('/api/auth/me', requireAuth(), (req, res) => {
+  res.json(req.user);
+});
+
+app.post('/api/auth/logout', requireAuth(), (req, res) => {
+  const token = req.headers.authorization.slice(7);
+  activeSessions.delete(token);
+  res.json({ success: true });
+});
+
+// ─── PENDING INCIDENTS ────────────────────────────────────────────────────────
+
+app.get('/api/admin/pending', requireAuth('admin'), async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT p.id, p.submitted_at, p.status, p.denial_reason, p.incident_data,
+             u.name AS submitter_name, u.email AS submitter_email
+      FROM pending_incidents p
+      JOIN users u ON p.submitted_by = u.id
+      ORDER BY p.submitted_at DESC
+    `);
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Fetch pending failed:', err);
+    res.status(500).json({ error: 'Failed to fetch pending entries' });
+  }
+});
+
+app.get('/api/user/pending', requireAuth(), async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, submitted_at, status, denial_reason, incident_data FROM pending_incidents WHERE submitted_by = $1 ORDER BY submitted_at DESC',
+      [req.user.id]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Fetch user pending failed:', err);
+    res.status(500).json({ error: 'Failed to fetch your pending entries' });
+  }
+});
+
+app.post('/api/admin/pending/:id/approve', requireAuth('admin'), async (req, res) => {
+  const { id } = req.params;
+  try {
+    const pendingRes = await pool.query(
+      'SELECT * FROM pending_incidents WHERE id = $1 AND status = $2',
+      [id, 'pending']
+    );
+    if (pendingRes.rows.length === 0) return res.status(404).json({ error: 'Pending entry not found' });
+
+    const data = pendingRes.rows[0].incident_data;
+    await insertIncidentData(data);
+
+    await pool.query(
+      'UPDATE pending_incidents SET status = $1, reviewed_by = $2, reviewed_at = NOW() WHERE id = $3',
+      ['approved', req.user.id, id]
+    );
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Approve failed:', err);
+    res.status(500).json({ error: 'Failed to approve entry: ' + err.message });
+  }
+});
+
+app.post('/api/admin/pending/:id/deny', requireAuth('admin'), async (req, res) => {
+  const { id } = req.params;
+  const { reason } = req.body;
+  try {
+    const result = await pool.query(
+      'UPDATE pending_incidents SET status = $1, reviewed_by = $2, reviewed_at = NOW(), denial_reason = $3 WHERE id = $4 AND status = $5 RETURNING id',
+      ['denied', req.user.id, reason || null, id, 'pending']
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Pending entry not found' });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Deny failed:', err);
+    res.status(500).json({ error: 'Failed to deny entry' });
+  }
+});
+
+// ─── CODEBOOK ENDPOINTS ───────────────────────────────────────────────────────
+
 app.get('/api/flags/:columnName', (req, res) => {
   const { columnName } = req.params;
   const yesNoFlags = ['success','crit1','crit2','crit3','crim','socmed','announce'];
-  if (yesNoFlags.includes(columnName)) 
+  if (yesNoFlags.includes(columnName))
     return res.json([{ code: 1, value: 'Yes' }, { code: 0, value: 'No' }]);
-  if (columnName === 'doubter') 
+  if (columnName === 'doubter')
     return res.json([{ code: '1', value: 'Doubt' }, { code: '0', value: 'Terrorism' }, { code: '99', value: 'Unknown' }]);
   return res.status(404).json({ error: 'Not a flag column' });
 });
 
 app.get('/api/options/:columnName', async (req, res) => {
   const { columnName } = req.params;
-  console.log(`>>> HIT /api/options/${columnName}`); // proof this route is running
+  console.log(`>>> HIT /api/options/${columnName}`);
 
   const tableMap = {
     'country':      'country_lookup',
@@ -60,15 +380,13 @@ app.get('/api/options/:columnName', async (req, res) => {
     'tersex':       'ter_sex_lookup',
   };
 
-    const tableName = tableMap[columnName];
-    if (!tableName) return res.status(404).json({ error: 'Table not found' });
+  const tableName = tableMap[columnName];
+  if (!tableName) return res.status(404).json({ error: 'Table not found' });
 
-    try {
-    // Normalize: always return rows with 'code' and 'value' keys for frontend consistency
+  try {
     const result = await pool.query(`SELECT * FROM ${tableName} ORDER BY 1 ASC`);
     const rows = result.rows.map(row => {
       const keys = Object.keys(row);
-      // If first column isn't already named 'code', alias it
       if (keys.length >= 2 && keys[0] !== 'code') {
         return { code: row[keys[0]], value: row[keys[1]] };
       }
@@ -82,9 +400,8 @@ app.get('/api/options/:columnName', async (req, res) => {
   }
 });
 
-
-// ADD CODEBOOK ENTRY: inserts a new code/value row into the appropriate lookup table
-app.post('/api/codebook/entry/:columnName', async (req, res) => {
+// Admin only: add new codebook entry
+app.post('/api/codebook/entry/:columnName', requireAuth('admin'), async (req, res) => {
   const { columnName } = req.params;
 
   const tableMap = {
@@ -114,13 +431,8 @@ app.post('/api/codebook/entry/:columnName', async (req, res) => {
   if (!tableName) return res.status(404).json({ error: 'Table not found' });
 
   const { code, value, parent_code } = req.body;
-
-  if (code === undefined || code === null || code === '') {
-    return res.status(400).json({ error: 'Code is required' });
-  }
-  if (!value || !value.toString().trim()) {
-    return res.status(400).json({ error: 'Value is required' });
-  }
+  if (code === undefined || code === null || code === '') return res.status(400).json({ error: 'Code is required' });
+  if (!value || !value.toString().trim()) return res.status(400).json({ error: 'Value is required' });
 
   try {
     const isSubtype = tableName in subtypeConfig;
@@ -134,18 +446,14 @@ app.post('/api/codebook/entry/:columnName', async (req, res) => {
         `SELECT 1 FROM ${tableName} WHERE ${parentCol} = $1 AND ${codeCol} = $2`,
         [parent_code, code]
       );
-      if (existing.rows.length > 0) {
-        return res.status(409).json({ error: 'This code combination already exists in the codebook' });
-      }
+      if (existing.rows.length > 0) return res.status(409).json({ error: 'This code combination already exists in the codebook' });
       await pool.query(
         `INSERT INTO ${tableName} (${parentCol}, ${codeCol}, value) VALUES ($1, $2, $3)`,
         [parent_code, code, value.toString().trim()]
       );
     } else {
       const existing = await pool.query(`SELECT 1 FROM ${tableName} WHERE code = $1`, [code]);
-      if (existing.rows.length > 0) {
-        return res.status(409).json({ error: 'This code already exists in the codebook' });
-      }
+      if (existing.rows.length > 0) return res.status(409).json({ error: 'This code already exists in the codebook' });
       await pool.query(
         `INSERT INTO ${tableName} (code, value) VALUES ($1, $2)`,
         [code, value.toString().trim()]
@@ -159,7 +467,6 @@ app.post('/api/codebook/entry/:columnName', async (req, res) => {
   }
 });
 
-// DISTINCT VALUES ENDPOINT: for free-text fields like provstate/city — helps with consistency
 app.get('/api/distinct/:columnName', async (req, res) => {
   const { columnName } = req.params;
   const allowed = ['provstate', 'city', 'polmov'];
@@ -175,32 +482,28 @@ app.get('/api/distinct/:columnName', async (req, res) => {
   }
 });
 
-// 2️⃣ MAIN INCIDENTS GRID & SEARCH ENDPOINT
+// ─── INCIDENTS ────────────────────────────────────────────────────────────────
+
 app.get('/api/incidents', async (req, res) => {
-    //console.log("ROUTE HIT: Attempting to query database...");
     try {
-        //const client = await pool.connect(); 
-        //console.log("CLIENT CONNECTED!");
         const { search } = req.query;
 
         let queryText = `
-            SELECT 
+            SELECT
                 i."ID" AS incident_id, i.date AS incident_date, i.dayweek, i.summary, i.city, i.provstate, i.motive, i.polmov, i.doubter,
                 i.nkill, i.nkillter, i.nwound, i.nwoundter, i.terage, i.socmed_link,
                 i.cite1, i.cite2, i.cite3, i.helper, i.query,
                 i."Intern Name" AS intern_name, i."Review by" AS reviewer_name, i.soctype1, i.soctype2, i.soctype3,
 
-                -- Codebook Translations
-                a.value AS attack_type, a2.value AS attacktype2, 
+                a.value AS attack_type, a2.value AS attacktype2,
                 m.value AS marital_status, ims.value AS immigration_status, ts.value AS terrorist_sex,
-                c.value AS country_name, cr.value AS countryres_name, r.value AS region_name, 
-                tt.value AS target_type, tt2.value AS targtype2, 
-                tst.value AS target_subtype, tst2.value AS targsubtype2, 
-                wt.value AS weapon_type, wt2.value AS weaptype2, 
+                c.value AS country_name, cr.value AS countryres_name, r.value AS region_name,
+                tt.value AS target_type, tt2.value AS targtype2,
+                tst.value AS target_subtype, tst2.value AS targsubtype2,
+                wt.value AS weapon_type, wt2.value AS weaptype2,
                 wst.value AS weapon_subtype, wst2.value AS weapsubtype2,
                 n.value AS nationality_name, n2.value AS nationality_name2,
 
-                -- Flag Translations
                 CASE WHEN i.success = 1 THEN 'Yes' WHEN i.success = 0 THEN 'No' ELSE NULL END AS success,
                 CASE WHEN i.crit1 = 1 THEN 'Yes' WHEN i.crit1 = 0 THEN 'No' ELSE NULL END AS crit1,
                 CASE WHEN i.crit2 = 1 THEN 'Yes' WHEN i.crit2 = 0 THEN 'No' ELSE NULL END AS crit2,
@@ -234,7 +537,6 @@ app.get('/api/incidents', async (req, res) => {
         let whereClauses = [];
         let queryParams = [];
 
-        // Generic omni-search across key text columns
         if (req.query.search && req.query.search.trim() !== '') {
             queryParams.push(`%${req.query.search.trim()}%`);
             const p = queryParams.length;
@@ -330,180 +632,40 @@ app.get('/api/incidents', async (req, res) => {
 
         const result = await pool.query(queryText, queryParams);
         res.json(result.rows);
-        //const result = await client.query(queryText, queryParams);
-        //client.release();
-        //res.json(result.rows);
-
     } catch (err) {
-        //console.error("Consolidated Search Engine Failure:", err.message);
         console.error("DEBUG ERROR:", err);
         res.status(500).json({ error: err.message });
     }
 });
 
-// TEMP DEBUG: inspect everything that could intercept an INSERT on iated_data
-app.get('/api/debug/schema', async (req, res) => {
-  const [triggers, rules, constraints, tableType] = await Promise.all([
-    pool.query(`SELECT trigger_name, event_manipulation, action_statement FROM information_schema.triggers WHERE event_object_table = 'iated_data'`),
-    pool.query(`SELECT rulename, ev_type, ev_qual, ev_action FROM pg_rules WHERE tablename = 'iated_data'`),
-    pool.query(`SELECT constraint_name, constraint_type, check_clause FROM information_schema.table_constraints tc LEFT JOIN information_schema.check_constraints cc USING (constraint_name, constraint_schema) WHERE tc.table_name = 'iated_data'`),
-    pool.query(`SELECT table_type FROM information_schema.tables WHERE table_name = 'iated_data'`),
-  ]);
-  res.json({
-    tableType: tableType.rows,
-    triggers: triggers.rows,
-    rules: rules.rows,
-    constraints: constraints.rows,
-  });
-});
-
-// 3️⃣ INTAKE SAVE ENDPOINT
-app.post('/api/incidents', async (req, res) => {
+// Admin: direct insert. Authenticated user: goes to pending queue.
+app.post('/api/incidents', requireAuth(), async (req, res) => {
     const data = req.body;
 
-    // Generate sequential daily ID: YYYYMMDD0001 format
-    let systemId;
-    {
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-        const datePrefix = `${yyyy}${mm}${dd}`;
-        const countRes = await pool.query(
-            `SELECT COUNT(*) FROM "iated_data" WHERE "ID" LIKE $1`,
-            [datePrefix + '%']
-        );
-        const seq = String(parseInt(countRes.rows[0].count) + 1).padStart(4, '0');
-        systemId = datePrefix + seq;
-    }
-
-    let validatedDate = null;
-    if (data.date && data.date.trim() !== '') {
-        const parsedDate = new Date(data.date);
-        if (!isNaN(parsedDate.getTime())) {
-            const year = parsedDate.getFullYear();
-            const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
-            const day = String(parsedDate.getDate()).padStart(2, '0');
-            validatedDate = `${year}-${month}-${day}`;
+    if (req.user.role === 'authenticated') {
+        try {
+            const result = await pool.query(
+                'INSERT INTO pending_incidents (submitted_by, incident_data) VALUES ($1, $2) RETURNING id, submitted_at',
+                [req.user.id, JSON.stringify(data)]
+            );
+            return res.status(201).json({
+                pending: true,
+                id: result.rows[0].id,
+                message: 'Entry submitted for admin approval',
+                submitted_at: result.rows[0].submitted_at
+            });
+        } catch (err) {
+            console.error('Pending insert failed:', err);
+            return res.status(500).json({ error: 'Failed to submit entry' });
         }
     }
 
-    const parseYesNo = (val) => val === 'Yes' ? 1 : (val === 'No' ? 0 : null);
-    const parseDoubter = (val) => val === 'Doubt' ? '1' : (val === 'Terrorism' ? '0' : null);
-    // Safe numeric converter — keeps 0 as 0 (0 || null would wrongly give null)
-    const numOrNull = (v) => (v !== undefined && v !== null && v !== '') ? Number(v) : null;
-    const strOrNull = (v) => (v && String(v).trim() !== '') ? String(v).trim() : null;
-
-    const queryText = `
-        INSERT INTO "iated_data" (
-            "ID", "date", "dayweek", "provstate", "city", "summary", "motive", "polmov",
-            "cite1", "cite2", "cite3", "Intern Name", "Review by",
-            "socmed_link", "helper", "query",
-            "soctype1", "soctype2", "soctype3",
-            "nkill", "nkillter", "nwound", "nwoundter", "terage",
-
-            "crit1", "crit2", "crit3", "success", "doubter",
-            "crim", "socmed", "announce",
-
-            "imstat", "country", "region", "countryres", "ternat", "ternat2",
-            "tersex", "marstat",
-            "attacktype1", "attacktype2",
-            "targtype1", "targtype2",
-            "weaptype1", "weaptype2",
-            "targsubtype1", "targsubtype2",
-            "weapsubtype1", "weapsubtype2"
-        ) VALUES (
-            $1,  $2,  $3,  $4,  $5,  $6,  $7,  $8,
-            $9,  $10, $11, $12, $13,
-            $14, $15, $16,
-            $17, $18, $19,
-            $20, $21, $22, $23, $24,
-
-            $25, $26, $27, $28, $29,
-            $30, $31, $32,
-
-            (SELECT code FROM im_stat_lookup      WHERE value = $33 LIMIT 1),
-            (SELECT code FROM country_lookup      WHERE value = $34 LIMIT 1),
-            (SELECT code FROM region_lookup       WHERE value = $35 LIMIT 1),
-            (SELECT code FROM country_lookup      WHERE value = $36 LIMIT 1),
-            (SELECT code FROM country_lookup      WHERE value = $37 LIMIT 1),
-            (SELECT code FROM country_lookup      WHERE value = $38 LIMIT 1),
-            (SELECT code FROM ter_sex_lookup      WHERE value = $39 LIMIT 1),
-            (SELECT code FROM mar_stat_lookup     WHERE value = $40 LIMIT 1),
-            (SELECT code FROM attack_type_lookup  WHERE value = $41 LIMIT 1),
-            (SELECT code FROM attack_type_lookup  WHERE value = $42 LIMIT 1),
-            (SELECT code FROM targ_type_lookup    WHERE value = $43 LIMIT 1),
-            (SELECT code FROM targ_type_lookup    WHERE value = $44 LIMIT 1),
-            (SELECT code FROM weap_type_lookup    WHERE value = $45 LIMIT 1),
-            (SELECT code FROM weap_type_lookup    WHERE value = $46 LIMIT 1),
-            (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $47 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $43 LIMIT 1) LIMIT 1),
-            (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $48 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $44 LIMIT 1) LIMIT 1),
-            (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $49 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $45 LIMIT 1) LIMIT 1),
-            (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $50 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $46 LIMIT 1) LIMIT 1)
-        ) RETURNING *;
-    `;
-
-    const values = [
-        systemId,                    // $1
-        validatedDate,               // $2
-        numOrNull(data.dayweek),     // $3 — NUMERIC column in schema
-        strOrNull(data.provstate),   // $4
-        strOrNull(data.city),        // $5
-        strOrNull(data.summary),     // $6
-        strOrNull(data.motive),      // $7
-        strOrNull(data.polmov),      // $8
-        strOrNull(data.cite1),       // $9
-        strOrNull(data.cite2),       // $10
-        strOrNull(data.cite3),       // $11
-        strOrNull(data.intern_name), // $12
-        strOrNull(data.review_by),   // $13
-        strOrNull(data.socmed_link), // $14
-        strOrNull(data.helper),      // $15
-        strOrNull(data.query),       // $16
-        strOrNull(data.soctype1),    // $17
-        strOrNull(data.soctype2),    // $18
-        strOrNull(data.soctype3),    // $19
-        numOrNull(data.nkill),       // $20
-        numOrNull(data.nkillter),    // $21
-        strOrNull(data.nwound),      // $22 — TEXT column in schema
-        numOrNull(data.nwoundter),   // $23
-        strOrNull(data.terage),      // $24 — TEXT column in schema
-
-        parseYesNo(data.crit1),      // $25
-        parseYesNo(data.crit2),      // $26
-        parseYesNo(data.crit3),      // $27
-        parseYesNo(data.success),    // $28
-        parseDoubter(data.doubter),  // $29
-        parseYesNo(data.crim),       // $30
-        parseYesNo(data.socmed),     // $31
-        parseYesNo(data.announce),   // $32
-
-        strOrNull(data.imstat),      // $33
-        strOrNull(data.country),     // $34
-        strOrNull(data.region),      // $35
-        strOrNull(data.countryres),  // $36
-        strOrNull(data.ternat),      // $37
-        strOrNull(data.ternat2),     // $38
-        strOrNull(data.tersex),      // $39
-        strOrNull(data.marstat),     // $40
-        strOrNull(data.attacktype1), // $41
-        strOrNull(data.attacktype2), // $42
-        strOrNull(data.targtype1),   // $43
-        strOrNull(data.targtype2),   // $44
-        strOrNull(data.weaptype1),   // $45
-        strOrNull(data.weaptype2),   // $46
-        strOrNull(data.targsubtype1),// $47
-        strOrNull(data.targsubtype2),// $48
-        strOrNull(data.weapsubtype1),// $49
-        strOrNull(data.weapsubtype2) // $50
-    ];
-
+    // Admin: direct insert
     try {
-        const result = await pool.query(queryText, values);
+        const result = await insertIncidentData(data);
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        // Return the real Postgres error so the frontend can show it
-        console.error("INSERT failed:", err.message, err.detail, err.code, err.routine, err.where);
+        console.error("INSERT failed:", err.message, err.detail);
         res.status(500).json({
             error: err.message,
             detail: err.detail || null,
@@ -515,51 +677,7 @@ app.post('/api/incidents', async (req, res) => {
     }
 });
 
-// SUPERSET GUEST TOKEN ENDPOINT
-app.get('/api/superset/guest-token', async (req, res) => {
-  const { dashboardId } = req.query;
-  if (!dashboardId) return res.status(400).json({ error: 'dashboardId is required' });
-
-  try {
-    const loginRes = await fetch('http://superset_analytics:8088/api/v1/security/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        username: 'admin',
-        password: process.env.SUPERSET_ADMIN_PASSWORD,
-        provider: 'db',
-        refresh: true
-      })
-    });
-    const loginData = await loginRes.json();
-    console.log('LOGIN RESPONSE:', JSON.stringify(loginData));
-    const { access_token } = loginData;
-
-    const guestRes = await fetch('http://superset_analytics:8088/api/v1/security/guest_token/', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${access_token}`
-      },
-      body: JSON.stringify({
-        user: { username: 'guest', first_name: 'Guest', last_name: 'User' },
-        resources: [{ type: 'dashboard', id: dashboardId }],
-        rls: []
-      })
-    });
-    const guestData = await guestRes.json();
-    console.log('GUEST TOKEN RESPONSE:', JSON.stringify(guestData));
-    const { token } = guestData;
-    res.json({ token });
-  } catch (err) {
-    console.error('Superset guest token error:', err);
-    res.status(500).json({ error: 'Failed to get guest token' });
-  }
-});
-
-
-// 4️⃣ UPDATE INCIDENT ENDPOINT
-app.put('/api/incidents/:id', async (req, res) => {
+app.put('/api/incidents/:id', requireAuth(), async (req, res) => {
     const { id } = req.params;
     const data = req.body;
 
@@ -631,8 +749,8 @@ app.put('/api/incidents/:id', async (req, res) => {
     }
 });
 
-// 5️⃣ DELETE INCIDENT ENDPOINT
-app.delete('/api/incidents/:id', async (req, res) => {
+// Admin only: delete
+app.delete('/api/incidents/:id', requireAuth('admin'), async (req, res) => {
     const { id } = req.params;
     try {
         const result = await pool.query(`DELETE FROM "iated_data" WHERE "ID" = $1 RETURNING "ID"`, [id]);
@@ -644,7 +762,42 @@ app.delete('/api/incidents/:id', async (req, res) => {
     }
 });
 
-// ─── DASHBOARD V2 ────────────────────────────────────────────────────────────
+// ─── SUPERSET ─────────────────────────────────────────────────────────────────
+
+app.get('/api/superset/guest-token', async (req, res) => {
+  const { dashboardId } = req.query;
+  if (!dashboardId) return res.status(400).json({ error: 'dashboardId is required' });
+  try {
+    const loginRes = await fetch('http://superset_analytics:8088/api/v1/security/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'admin',
+        password: process.env.SUPERSET_ADMIN_PASSWORD,
+        provider: 'db',
+        refresh: true
+      })
+    });
+    const loginData = await loginRes.json();
+    const { access_token } = loginData;
+    const guestRes = await fetch('http://superset_analytics:8088/api/v1/security/guest_token/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${access_token}` },
+      body: JSON.stringify({
+        user: { username: 'guest', first_name: 'Guest', last_name: 'User' },
+        resources: [{ type: 'dashboard', id: dashboardId }],
+        rls: []
+      })
+    });
+    const guestData = await guestRes.json();
+    res.json({ token: guestData.token });
+  } catch (err) {
+    console.error('Superset guest token error:', err);
+    res.status(500).json({ error: 'Failed to get guest token' });
+  }
+});
+
+// ─── DASHBOARD ────────────────────────────────────────────────────────────────
 
 const DASHBOARD_CONFIG_PATH = path.join(__dirname, 'dashboard-config.json');
 
@@ -682,7 +835,8 @@ app.get('/api/dashboard/config', (req, res) => {
   }
 });
 
-app.post('/api/dashboard/config', (req, res) => {
+// Admin only: save dashboard config
+app.post('/api/dashboard/config', requireAuth('admin'), (req, res) => {
   try {
     fs.writeFileSync(DASHBOARD_CONFIG_PATH, JSON.stringify(req.body, null, 2));
     res.json({ success: true });
@@ -795,8 +949,20 @@ app.get('/api/dashboard/aggregated', async (req, res) => {
   }
 });
 
+// ─── DEBUG ────────────────────────────────────────────────────────────────────
+
+app.get('/api/debug/schema', async (req, res) => {
+  const [triggers, rules, constraints, tableType] = await Promise.all([
+    pool.query(`SELECT trigger_name, event_manipulation, action_statement FROM information_schema.triggers WHERE event_object_table = 'iated_data'`),
+    pool.query(`SELECT rulename, ev_type, ev_qual, ev_action FROM pg_rules WHERE tablename = 'iated_data'`),
+    pool.query(`SELECT constraint_name, constraint_type, check_clause FROM information_schema.table_constraints tc LEFT JOIN information_schema.check_constraints cc USING (constraint_name, constraint_schema) WHERE tc.table_name = 'iated_data'`),
+    pool.query(`SELECT table_type FROM information_schema.tables WHERE table_name = 'iated_data'`),
+  ]);
+  res.json({ tableType: tableType.rows, triggers: triggers.rows, rules: rules.rows, constraints: constraints.rows });
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Production-grade consolidated loop engine online on http://0.0.0.0:${PORT}`);
+    console.log(`🚀 Server online on http://0.0.0.0:${PORT}`);
 });
