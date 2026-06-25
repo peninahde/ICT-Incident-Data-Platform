@@ -1,13 +1,11 @@
 import { Component, useState, useEffect, useCallback, Suspense, lazy } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import {
-  Maximize2, Minimize2, SlidersHorizontal, RefreshCw, X,
+  Maximize2, Minimize2, SlidersHorizontal, RefreshCw,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
 
 const MapChart       = lazy(() => import('../components/dashboard/MapChart'));
 const CustomPieChart = lazy(() => import('../components/dashboard/CustomPieChart'));
@@ -367,9 +365,6 @@ function FilterSelect({ label, value, onChange, options, t }) {
 
 // ── Main component ───────────────────────────────────────────────────────────
 export default function PublicDashboard() {
-  const navigate = useNavigate();
-  const { user, login } = useAuth();
-
   const [config, setConfig]             = useState(null);
   const [theme, setTheme]               = useState('dark');
   const [filters, setFilters]           = useState({ dateStart:'', dateEnd:'', country:'', region:'', attacktype1:'', targtype1:'', weaptype1:'' });
@@ -379,28 +374,6 @@ export default function PublicDashboard() {
   const [loading, setLoading]           = useState({});
   const [showFilters, setShowFilters]   = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-
-  // Login modal state
-  const [showLoginModal, setShowLoginModal] = useState(false);
-  const [loginEmail, setLoginEmail]         = useState('');
-  const [loginPassword, setLoginPassword]   = useState('');
-  const [loginError, setLoginError]         = useState('');
-  const [loginLoading, setLoginLoading]     = useState(false);
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoginError('');
-    setLoginLoading(true);
-    try {
-      await login(loginEmail, loginPassword);
-      setShowLoginModal(false);
-      navigate('/data-entry');
-    } catch (err) {
-      setLoginError(err.message);
-    } finally {
-      setLoginLoading(false);
-    }
-  };
 
   const t = THEMES[theme] || THEMES.dark;
 
@@ -412,15 +385,15 @@ export default function PublicDashboard() {
       .catch(() => { setConfig(DEFAULT_CONFIG); setTheme(DEFAULT_CONFIG.theme); });
   }, []);
 
-  // Load filter option lists
+  // Load filter option lists from snapshot (only values in the published data)
   useEffect(() => {
     const get = url => fetch(url).then(r => r.json()).catch(() => []);
     Promise.all([
-      get(`${BACKEND}/api/options/country`),
-      get(`${BACKEND}/api/options/region`),
-      get(`${BACKEND}/api/options/attacktype1`),
-      get(`${BACKEND}/api/options/targtype1`),
-      get(`${BACKEND}/api/options/weaptype1`),
+      get(`${BACKEND}/api/snapshot/options/country`),
+      get(`${BACKEND}/api/snapshot/options/region`),
+      get(`${BACKEND}/api/snapshot/options/attacktype1`),
+      get(`${BACKEND}/api/snapshot/options/targtype1`),
+      get(`${BACKEND}/api/snapshot/options/weaptype1`),
     ]).then(([countries, regions, attackTypes, targTypes, weapTypes]) =>
       setFilterOpts({ countries, regions, attackTypes, targTypes, weapTypes })
     );
@@ -452,11 +425,11 @@ export default function PublicDashboard() {
 
   // Load KPI
   useEffect(() => {
-    fetch(`${BACKEND}/api/dashboard/kpi?${filterParams()}`)
+    fetch(`${BACKEND}/api/snapshot/kpi?${filterParams()}`)
       .then(r => r.json()).then(setKpiData).catch(() => {});
   }, [filterParams]);
 
-  // Load per-module chart data — per-module filters take precedence over global filters
+  // Load per-module chart data from snapshot
   useEffect(() => {
     if (!config) return;
     config.modules
@@ -467,7 +440,7 @@ export default function PublicDashboard() {
           mod.filters || {},
         );
         setLoading(p => ({ ...p, [mod.id]: true }));
-        fetch(`${BACKEND}/api/dashboard/aggregated?${qs}`)
+        fetch(`${BACKEND}/api/snapshot/aggregated?${qs}`)
           .then(r => r.json())
           .then(d => {
             setModuleData(p => ({ ...p, [mod.id]: Array.isArray(d) ? d : [] }));
@@ -565,24 +538,6 @@ export default function PublicDashboard() {
           {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
 
-        {/* Login / Enter System */}
-        {user ? (
-          <button onClick={() => navigate('/data-entry')} style={{
-            background:'#112a5c', color:'#fff', border:'none',
-            borderRadius:'6px', padding:'0.38rem 1rem',
-            fontSize:'0.78rem', fontWeight:600, cursor:'pointer', fontFamily:'inherit',
-          }}>
-            Enter System →
-          </button>
-        ) : (
-          <button onClick={() => setShowLoginModal(true)} style={{
-            background:'#112a5c', color:'#fff', border:'none',
-            borderRadius:'6px', padding:'0.38rem 1rem',
-            fontSize:'0.78rem', fontWeight:600, cursor:'pointer', fontFamily:'inherit',
-          }}>
-            Login
-          </button>
-        )}
       </header>
 
       {/* ── FILTER PANEL ── */}
@@ -643,59 +598,6 @@ export default function PublicDashboard() {
       </div>
     </div>
 
-    {/* ── LOGIN MODAL ── */}
-    {showLoginModal && (
-      <div style={{
-        position:'fixed', inset:0,
-        backgroundColor:'rgba(0,0,0,0.6)', backdropFilter:'blur(4px)',
-        display:'flex', alignItems:'center', justifyContent:'center', zIndex:9000
-      }}>
-        <div style={{
-          backgroundColor:'#1e293b', borderRadius:'16px', padding:'2rem',
-          width:'100%', maxWidth:'360px',
-          border:'1px solid rgba(255,255,255,0.1)',
-          boxShadow:'0 25px 50px -12px rgba(0,0,0,0.7)'
-        }}>
-          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:'1.5rem' }}>
-            <div>
-              <div style={{ fontSize:'1.1rem', fontWeight:700, color:'#ffffff' }}>Sign in</div>
-              <div style={{ fontSize:'0.78rem', color:'#94a3b8', marginTop:'2px' }}>Access the data management system</div>
-            </div>
-            <button onClick={() => { setShowLoginModal(false); setLoginError(''); }} style={{ background:'none', border:'none', color:'#64748b', cursor:'pointer', padding:'4px' }}>
-              <X size={18} />
-            </button>
-          </div>
-
-          {loginError && (
-            <div style={{ backgroundColor:'rgba(239,68,68,0.1)', border:'1px solid rgba(239,68,68,0.25)', borderRadius:'8px', padding:'0.65rem 0.85rem', marginBottom:'1.25rem', fontSize:'0.82rem', color:'#fca5a5' }}>
-              {loginError}
-            </div>
-          )}
-
-          <form onSubmit={handleLogin} style={{ display:'flex', flexDirection:'column', gap:'1rem' }}>
-            <div>
-              <label style={{ display:'block', fontSize:'0.75rem', fontWeight:600, color:'#94a3b8', marginBottom:'0.4rem', textTransform:'uppercase', letterSpacing:'0.5px' }}>Email</label>
-              <input
-                type="email" value={loginEmail} onChange={e => setLoginEmail(e.target.value)}
-                required placeholder="you@example.com" autoFocus
-                style={{ width:'100%', padding:'0.6rem 0.85rem', borderRadius:'8px', border:'1px solid rgba(255,255,255,0.12)', backgroundColor:'rgba(255,255,255,0.05)', color:'#ffffff', fontSize:'0.875rem', outline:'none', boxSizing:'border-box' }}
-              />
-            </div>
-            <div>
-              <label style={{ display:'block', fontSize:'0.75rem', fontWeight:600, color:'#94a3b8', marginBottom:'0.4rem', textTransform:'uppercase', letterSpacing:'0.5px' }}>Password</label>
-              <input
-                type="password" value={loginPassword} onChange={e => setLoginPassword(e.target.value)}
-                required placeholder="••••••••"
-                style={{ width:'100%', padding:'0.6rem 0.85rem', borderRadius:'8px', border:'1px solid rgba(255,255,255,0.12)', backgroundColor:'rgba(255,255,255,0.05)', color:'#ffffff', fontSize:'0.875rem', outline:'none', boxSizing:'border-box' }}
-              />
-            </div>
-            <button type="submit" disabled={loginLoading} style={{ marginTop:'0.25rem', padding:'0.7rem', borderRadius:'8px', border:'none', backgroundColor: loginLoading ? '#475569' : '#2563eb', color:'#ffffff', fontSize:'0.875rem', fontWeight:700, cursor: loginLoading ? 'not-allowed' : 'pointer' }}>
-              {loginLoading ? 'Signing in...' : 'Sign in'}
-            </button>
-          </form>
-        </div>
-      </div>
-    )}
     </>
   );
 }

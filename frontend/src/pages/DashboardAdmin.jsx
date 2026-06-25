@@ -1,5 +1,6 @@
 import { Component, useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
+import PublishPanel from './PublishPanel';
 import {
   BarChart, Bar, LineChart, Line,
   PieChart as RPieChart, Pie, Cell,
@@ -809,6 +810,7 @@ function AdminCard({ mod, t, loading, isSelected, isDragOver, onSelect, onDelete
 
 export default function DashboardAdmin() {
   const navigate = useNavigate();
+  const [adminView,    setAdminView]    = useState('dashboard'); // 'dashboard' | 'publish'
   const [config,       setConfig]       = useState(null);
   const [moduleData,   setModuleData]   = useState({});
   const [kpiData,      setKpiData]      = useState(null);
@@ -1069,6 +1071,18 @@ export default function DashboardAdmin() {
 
         <div style={{ flex:1 }}/>
 
+        {['dashboard','publish'].map(v => (
+          <button key={v} onClick={() => setAdminView(v)} style={{
+            padding:'0.25rem 0.75rem', borderRadius:'5px', cursor:'pointer', fontFamily:'inherit',
+            fontSize:'0.74rem', fontWeight:600,
+            background: adminView===v ? 'rgba(59,130,246,0.2)' : 'transparent',
+            color: adminView===v ? '#93c5fd' : 'rgba(255,255,255,0.45)',
+            border:`1px solid ${adminView===v ? 'rgba(59,130,246,0.4)' : 'rgba(255,255,255,0.1)'}`,
+          }}>
+            {v === 'dashboard' ? 'Layout' : 'Publish Data'}
+          </button>
+        ))}
+
         <a href="/" target="_blank" rel="noreferrer"
           style={{ display:'flex', alignItems:'center', gap:'0.3rem', color:'rgba(255,255,255,0.38)', fontSize:'0.74rem', textDecoration:'none', flexShrink:0 }}>
           <ExternalLink size={12}/> Live view
@@ -1097,7 +1111,15 @@ export default function DashboardAdmin() {
       {/* ── Main content area ── */}
       <div style={{ flex:1, display:'flex', overflow:'hidden' }}>
 
-        {/* Dashboard canvas — same look as public dashboard, flex column so editor panel sits below grid */}
+        {/* Publish panel view */}
+        {adminView === 'publish' && (
+          <div style={{ flex:1, overflowY:'auto', background:'#f8fafc' }}>
+            <PublishPanel />
+          </div>
+        )}
+
+        {/* Dashboard canvas + palette */}
+        {adminView === 'dashboard' && (<>
         <div style={{ flex:1, display:'flex', flexDirection:'column', overflow:'hidden', background:t.bg }}>
 
           {/* Grid: fills available space, rows sized equally to fit viewport */}
@@ -1177,6 +1199,7 @@ export default function DashboardAdmin() {
             </div>
           </div>
         )}
+        </>)}
       </div>
 
       {/* Close slot picker when clicking outside */}

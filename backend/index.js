@@ -63,6 +63,7 @@ pool.connect((err, client, release) => {
     console.log('✅ Connected to PostgreSQL database successfully!');
     release();
     initAuthTables();
+    initPublishTables();
 });
 
 async function initAuthTables() {
@@ -237,6 +238,240 @@ async function insertIncidentData(data) {
 
   return await pool.query(queryText, values);
 }
+
+// ─── PUBLISH / SNAPSHOT ───────────────────────────────────────────────────────
+
+async function initPublishTables() {
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS snapshot_metadata (
+        id           SERIAL PRIMARY KEY,
+        published_at TIMESTAMP DEFAULT NOW(),
+        published_by INTEGER REFERENCES users(id),
+        filters_used JSONB NOT NULL DEFAULT '{}',
+        record_count INTEGER NOT NULL DEFAULT 0
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS snapshot_incidents (
+        id           SERIAL PRIMARY KEY,
+        date         DATE,
+        country      TEXT,
+        region       TEXT,
+        attacktype1  TEXT,
+        targtype1    TEXT,
+        targsubtype1 TEXT,
+        weaptype1    TEXT,
+        weapsubtype1 TEXT,
+        nkill        NUMERIC,
+        nkillter     NUMERIC,
+        nwound       TEXT,
+        nwoundter    NUMERIC,
+        tersex       TEXT,
+        marstat      TEXT,
+        imstat       TEXT,
+        doubter      TEXT,
+        success      INTEGER
+      )
+    `);
+    console.log('✅ Snapshot tables ready');
+  } catch (err) {
+    console.error('Failed to init snapshot tables:', err);
+  }
+}
+
+function buildPublishWhere({ dateStart, dateEnd, countries, regions, attackTypes, targTypes, targSubtypes, weapTypes, weapSubtypes }) {
+  const conditions = [];
+  const params = [];
+  if (dateStart)            { params.push(dateStart);    conditions.push(`i.date >= $${params.length}`); }
+  if (dateEnd)              { params.push(dateEnd);      conditions.push(`i.date <= $${params.length}`); }
+  if (countries?.length)    { params.push(countries);    conditions.push(`i.country = ANY($${params.length}::text[])`); }
+  if (regions?.length)      { params.push(regions);      conditions.push(`i.region = ANY($${params.length}::text[])`); }
+  if (attackTypes?.length)  { params.push(attackTypes);  conditions.push(`i.attacktype1 = ANY($${params.length}::text[])`); }
+  if (targTypes?.length)    { params.push(targTypes);    conditions.push(`i.targtype1 = ANY($${params.length}::text[])`); }
+  if (targSubtypes?.length) { params.push(targSubtypes); conditions.push(`i.targsubtype1 = ANY($${params.length}::text[])`); }
+  if (weapTypes?.length)    { params.push(weapTypes);    conditions.push(`i.weaptype1 = ANY($${params.length}::text[])`); }
+  if (weapSubtypes?.length) { params.push(weapSubtypes); conditions.push(`i.weapsubtype1 = ANY($${params.length}::text[])`); }
+  return { params, whereStr: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '' };
+}
+
+// Admin: status of current snapshot
+app.get('/api/admin/publish/status', requireAuth('admin'), async (req, res) => {
+  try {
+    const meta  = await pool.query('SELECT * FROM snapshot_metadata ORDER BY published_at DESC LIMIT 1');
+    const count = await pool.query('SELECT COUNT(*) FROM snapshot_incidents');
+    res.json({ lastPublished: meta.rows[0] || null, snapshotCount: parseInt(count.rows[0].count) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Admin: count preview before publishing
+app.post('/api/admin/publish/preview', requireAuth('admin'), async (req, res) => {
+  try {
+    const { everything } = req.body;
+    if (everything) {
+      const r = await pool.query('SELECT COUNT(*) FROM iated_data');
+      return res.json({ count: parseInt(r.rows[0].count) });
+    }
+    const { whereStr, params } = buildPublishWhere(req.body);
+    const r = await pool.query(`SELECT COUNT(*) FROM iated_data i ${whereStr}`, params);
+    res.json({ count: parseInt(r.rows[0].count) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Admin: publish snapshot
+app.post('/api/admin/publish', requireAuth('admin'), async (req, res) => {
+  const { everything } = req.body;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('TRUNCATE snapshot_incidents');
+    let whereStr = '', params = [];
+    if (!everything) ({ whereStr, params } = buildPublishWhere(req.body));
+    const ins = await client.query(`
+      INSERT INTO snapshot_incidents
+        (date, country, region, attacktype1, targtype1, targsubtype1, weaptype1, weapsubtype1,
+         nkill, nkillter, nwound, nwoundter, tersex, marstat, imstat, doubter, success)
+      SELECT i.date, i.country, i.region, i.attacktype1, i.targtype1, i.targsubtype1,
+             i.weaptype1, i.weapsubtype1, i.nkill, i.nkillter, i.nwound, i.nwoundter,
+             i.tersex, i.marstat, i.imstat, i.doubter, i.success
+      FROM iated_data i ${whereStr}
+    `, params);
+    await client.query(
+      'INSERT INTO snapshot_metadata (published_by, filters_used, record_count) VALUES ($1, $2, $3)',
+      [req.user.id, JSON.stringify(req.body), ins.rowCount]
+    );
+    await client.query('COMMIT');
+    res.json({ success: true, record_count: ins.rowCount });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Publish failed:', err);
+    res.status(500).json({ error: 'Publish failed: ' + err.message });
+  } finally { client.release(); }
+});
+
+// Subtype options (full parent+sub+label structure for publish panel UI)
+app.get('/api/options/targsubtypes', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT target_type_code AS parent_code, subtype_code, value FROM targ_subtype_lookup ORDER BY target_type_code, subtype_code');
+    res.json(r.rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/options/weapsubtypes', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT weapon_type_code AS parent_code, subtype_code, value FROM weap_subtype_lookup ORDER BY weapon_type_code, subtype_code');
+    res.json(r.rows);
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// ─── SNAPSHOT PUBLIC ENDPOINTS ────────────────────────────────────────────────
+
+app.get('/api/snapshot/kpi', async (req, res) => {
+  try {
+    const cnt = await pool.query('SELECT COUNT(*) FROM snapshot_incidents');
+    if (parseInt(cnt.rows[0].count) === 0)
+      return res.json({ total_incidents:0, total_killed:0, total_ter_killed:0, total_ter_wounded:0, countries_affected:0, years_covered:0, empty:true });
+    const { dateStart, dateEnd, country, attacktype1, region } = req.query;
+    const params = []; const where = [];
+    if (dateStart)   { params.push(dateStart);   where.push(`s.date >= $${params.length}`); }
+    if (dateEnd)     { params.push(dateEnd);     where.push(`s.date <= $${params.length}`); }
+    if (country)     { params.push(country);     where.push(`c.value = $${params.length}`); }
+    if (attacktype1) { params.push(attacktype1); where.push(`a.value = $${params.length}`); }
+    if (region)      { params.push(region);      where.push(`r.value = $${params.length}`); }
+    const whereStr = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const result = await pool.query(`
+      SELECT
+        COUNT(*)::INTEGER                                         AS total_incidents,
+        COALESCE(SUM(s.nkill),0)::INTEGER                        AS total_killed,
+        COALESCE(SUM(s.nkillter),0)::INTEGER                     AS total_ter_killed,
+        COALESCE(SUM(s.nwoundter),0)::INTEGER                    AS total_ter_wounded,
+        COUNT(DISTINCT s.country)::INTEGER                       AS countries_affected,
+        COUNT(DISTINCT EXTRACT(YEAR FROM s.date))::INTEGER       AS years_covered
+      FROM snapshot_incidents s
+      LEFT JOIN country_lookup      c ON s.country    = c.code
+      LEFT JOIN attack_type_lookup  a ON s.attacktype1 = a.code
+      LEFT JOIN region_lookup       r ON s.region     = r.code
+      ${whereStr}
+    `, params);
+    res.json(result.rows[0]);
+  } catch (err) { console.error('Snapshot KPI error:', err); res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/snapshot/aggregated', async (req, res) => {
+  const { groupBy, metric = 'count', dateStart, dateEnd, country, region, attacktype1, targtype1, weaptype1 } = req.query;
+  const limitNum = Math.min(parseInt(req.query.limit) || 20, 500);
+  const groupByMap = {
+    country:     "COALESCE(c.value, 'Unknown')",
+    region:      "COALESCE(r.value, 'Unknown')",
+    attacktype1: "COALESCE(a.value, 'Unknown')",
+    targtype1:   "COALESCE(tt.value, 'Unknown')",
+    weaptype1:   "COALESCE(wt.value, 'Unknown')",
+    year:        "COALESCE(EXTRACT(YEAR FROM s.date)::INTEGER::TEXT, 'Unknown')",
+    month:       "COALESCE(TO_CHAR(s.date, 'YYYY-MM'), 'Unknown')",
+    doubter:     "CASE WHEN s.doubter='0' THEN 'Terrorism' WHEN s.doubter='1' THEN 'Doubt' ELSE 'Unknown' END",
+    success:     "CASE WHEN s.success=1 THEN 'Yes' WHEN s.success=0 THEN 'No' ELSE 'Unknown' END",
+    tersex:      "COALESCE(ts.value, 'Unknown')",
+    marstat:     "COALESCE(ms.value, 'Unknown')",
+    imstat:      "COALESCE(ims.value, 'Unknown')",
+  };
+  if (!groupByMap[groupBy]) return res.status(400).json({ error: 'Invalid groupBy' });
+  const metricMap = { count:'COUNT(*)', nkill:'COALESCE(SUM(s.nkill),0)', nkillter:'COALESCE(SUM(s.nkillter),0)', nwoundter:'COALESCE(SUM(s.nwoundter),0)' };
+  const metricSql = metricMap[metric] || 'COUNT(*)';
+  const groupExpr = groupByMap[groupBy];
+  const params = []; const where = [];
+  if (dateStart)   { params.push(dateStart);   where.push(`s.date >= $${params.length}`); }
+  if (dateEnd)     { params.push(dateEnd);     where.push(`s.date <= $${params.length}`); }
+  if (country)     { params.push(country);     where.push(`c.value = $${params.length}`); }
+  if (region)      { params.push(region);      where.push(`r.value = $${params.length}`); }
+  if (attacktype1) { params.push(attacktype1); where.push(`a.value = $${params.length}`); }
+  if (targtype1)   { params.push(targtype1);   where.push(`tt.value = $${params.length}`); }
+  if (weaptype1)   { params.push(weaptype1);   where.push(`wt.value = $${params.length}`); }
+  const whereStr = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const timeBased = ['year','month'].includes(groupBy);
+  try {
+    const result = await pool.query(`
+      SELECT ${groupExpr} AS label, (${metricSql})::NUMERIC AS value
+      FROM snapshot_incidents s
+      LEFT JOIN country_lookup     c   ON s.country    = c.code
+      LEFT JOIN region_lookup      r   ON s.region     = r.code
+      LEFT JOIN attack_type_lookup a   ON s.attacktype1 = a.code
+      LEFT JOIN targ_type_lookup   tt  ON s.targtype1  = tt.code
+      LEFT JOIN weap_type_lookup   wt  ON s.weaptype1  = wt.code
+      LEFT JOIN ter_sex_lookup     ts  ON s.tersex     = ts.code
+      LEFT JOIN mar_stat_lookup    ms  ON s.marstat    = ms.code
+      LEFT JOIN im_stat_lookup     ims ON s.imstat     = ims.code
+      ${whereStr}
+      GROUP BY ${groupExpr}
+      ORDER BY ${timeBased ? `${groupExpr} ASC` : 'value DESC'}
+      LIMIT ${limitNum}
+    `, params);
+    res.json(result.rows);
+  } catch (err) { console.error('Snapshot aggregated error:', err); res.status(500).json({ error: err.message }); }
+});
+
+app.get('/api/snapshot/options/:field', async (req, res) => {
+  const fieldMap = {
+    country:     { col:'country',    table:'country_lookup',     join:'code' },
+    region:      { col:'region',     table:'region_lookup',      join:'code' },
+    attacktype1: { col:'attacktype1',table:'attack_type_lookup', join:'code' },
+    targtype1:   { col:'targtype1',  table:'targ_type_lookup',   join:'code' },
+    weaptype1:   { col:'weaptype1',  table:'weap_type_lookup',   join:'code' },
+  };
+  const cfg = fieldMap[req.params.field];
+  if (!cfg) return res.status(404).json({ error: 'Field not supported' });
+  try {
+    const cnt = await pool.query('SELECT COUNT(*) FROM snapshot_incidents');
+    if (parseInt(cnt.rows[0].count) === 0) return res.json([]);
+    const r = await pool.query(`
+      SELECT DISTINCT l.value
+      FROM snapshot_incidents s
+      JOIN ${cfg.table} l ON s.${cfg.col} = l.${cfg.join}
+      WHERE s.${cfg.col} IS NOT NULL
+      ORDER BY l.value
+    `);
+    res.json(r.rows.map(row => ({ value: row.value })));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
 
 // ─── REQUEST LOGGER ───────────────────────────────────────────────────────────
 
