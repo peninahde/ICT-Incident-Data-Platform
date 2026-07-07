@@ -1,14 +1,22 @@
 const API_BASE_URL = 'http://localhost:5001/api';
 
-export function getAuthToken() {
-  return localStorage.getItem('iated_token');
+// Use this wherever a user-supplied URL is rendered as an <a href>.
+// Blocks javascript:, data:, and other non-http(s) schemes.
+export const safeUrl = (url) =>
+  url && /^https?:\/\//i.test(String(url).trim()) ? String(url).trim() : '#';
+
+// Reads the CSRF token from the non-HttpOnly iated_csrf cookie (double-submit pattern).
+export function getCsrfToken() {
+  const match = document.cookie.match(/(?:^|;\s*)iated_csrf=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : '';
 }
 
-export function authHeaders(extra = {}) {
-  const token = getAuthToken();
+// Headers for mutating requests (POST / PUT / DELETE).
+// The session cookie is sent automatically by the browser via credentials: 'include'.
+export function csrfHeaders(extra = {}) {
   return {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    'X-CSRF-Token': getCsrfToken(),
     ...extra
   };
 }
@@ -19,12 +27,13 @@ export const fetchFilteredGridData = async (searchString, filterState) => {
       search: searchString,
       ...filterState
     }).toString();
-
-    const response = await fetch(`${API_BASE_URL}/incidents?${queryParams}`);
+    const response = await fetch(`${API_BASE_URL}/incidents?${queryParams}`, {
+      credentials: 'include'
+    });
     if (!response.ok) throw new Error(`Server responded with status: ${response.status}`);
     return await response.json();
   } catch (error) {
-    console.error("Error connecting to Express data engine:", error);
+    console.error('Error connecting to Express data engine:', error);
     return [];
   }
 };
@@ -32,7 +41,7 @@ export const fetchFilteredGridData = async (searchString, filterState) => {
 export const fetchUserPending = async () => {
   try {
     const response = await fetch(`${API_BASE_URL}/user/pending`, {
-      headers: authHeaders()
+      credentials: 'include'
     });
     if (!response.ok) return [];
     return await response.json();

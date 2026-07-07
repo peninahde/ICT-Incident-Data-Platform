@@ -851,7 +851,7 @@ export default function DashboardAdmin() {
 
   useEffect(() => {
     if(!config) return;
-    fetch(`${BACKEND}/api/dashboard/kpi`).then(r=>r.json()).then(setKpiData).catch(()=>{});
+    fetch(`${BACKEND}/api/dashboard/kpi`, { credentials: 'include' }).then(r=>r.json()).then(setKpiData).catch(()=>{});
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config?.modules.length]);
 
@@ -869,7 +869,7 @@ export default function DashboardAdmin() {
       if(mf.targtype1)   p.append('targtype1',   mf.targtype1);
       if(mf.weaptype1)   p.append('weaptype1',   mf.weaptype1);
       setLoading(prev=>({...prev,[mod.id]:true}));
-      fetch(`${BACKEND}/api/dashboard/aggregated?${p}`)
+      fetch(`${BACKEND}/api/dashboard/aggregated?${p}`, { credentials: 'include' })
         .then(r=>r.json())
         .then(d=>{ setModuleData(prev=>({...prev,[mod.id]:Array.isArray(d)?d:[]})); setLoading(prev=>({...prev,[mod.id]:false})); })
         .catch(()=>setLoading(prev=>({...prev,[mod.id]:false})));
@@ -976,15 +976,17 @@ export default function DashboardAdmin() {
   const saveConfig = async () => {
     setSaveStatus('saving');
     try {
-      const token = localStorage.getItem('iated_token');
-      const res=await fetch(`${BACKEND}/api/dashboard/config`,{
-        method:'POST',
-        headers:{'Content-Type':'application/json', ...(token ? {Authorization:`Bearer ${token}`} : {})},
-        body:JSON.stringify({...config,modules:config.modules.map((m,i)=>({...m,sortOrder:i}))}),
+      const csrf = document.cookie.match(/(?:^|;\s*)iated_csrf=([^;]*)/);
+      const csrfToken = csrf ? decodeURIComponent(csrf[1]) : '';
+      const res = await fetch(`${BACKEND}/api/dashboard/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+        credentials: 'include',
+        body: JSON.stringify({ ...config, modules: config.modules.map((m, i) => ({ ...m, sortOrder: i })) }),
       });
-      if(!res.ok) throw new Error();
-      setSaveStatus('saved'); setTimeout(()=>setSaveStatus('idle'),2500);
-    } catch { setSaveStatus('error'); setTimeout(()=>setSaveStatus('idle'),3000); }
+      if (!res.ok) throw new Error();
+      setSaveStatus('saved'); setTimeout(() => setSaveStatus('idle'), 2500);
+    } catch { setSaveStatus('error'); setTimeout(() => setSaveStatus('idle'), 3000); }
   };
 
   if(!config) return <div style={{ padding:'2rem', color:'#64748b', fontFamily:'"Helvetica Neue",Helvetica' }}>Loading configuration...</div>;

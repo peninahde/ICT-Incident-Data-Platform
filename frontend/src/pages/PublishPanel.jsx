@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, Globe, Upload, RefreshCw, Check } from 'lucide-react';
 
 const BACKEND = 'http://localhost:5001';
-const token = () => localStorage.getItem('iated_token');
-const authHdr = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` });
+const getCsrf = () => { const m = document.cookie.match(/(?:^|;\s*)iated_csrf=([^;]*)/); return m ? decodeURIComponent(m[1]) : ''; };
+const authHdr = () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrf() });
 
 // ── Reusable checklist section ─────────────────────────────────────────────────
 function CheckSection({ title, items, selected, onToggle, onSelectAll, onClearAll, codeKey = 'code', labelKey = 'value', searchable = false }) {
@@ -175,7 +175,7 @@ export default function PublishPanel() {
   const [publishResult, setPublishResult]= useState(null);
 
   useEffect(() => {
-    fetch(`${BACKEND}/api/admin/publish/status`, { headers: authHdr() })
+    fetch(`${BACKEND}/api/admin/publish/status`, { headers: authHdr(), credentials: 'include' })
       .then(r => r.json()).then(setStatus).catch(() => {});
 
     const get = url => fetch(url).then(r => r.json()).catch(() => []);
@@ -212,7 +212,7 @@ export default function PublishPanel() {
   const fetchPreview = async () => {
     setPreview('loading');
     try {
-      const r = await fetch(`${BACKEND}/api/admin/publish/preview`, { method: 'POST', headers: authHdr(), body: JSON.stringify(buildBody()) });
+      const r = await fetch(`${BACKEND}/api/admin/publish/preview`, { method: 'POST', headers: authHdr(), credentials: 'include', body: JSON.stringify(buildBody()) });
       const d = await r.json();
       setPreview(d.count);
     } catch { setPreview('error'); }
@@ -221,11 +221,11 @@ export default function PublishPanel() {
   const publish = async () => {
     setPublishing(true); setPublishResult(null);
     try {
-      const r = await fetch(`${BACKEND}/api/admin/publish`, { method: 'POST', headers: authHdr(), body: JSON.stringify(buildBody()) });
+      const r = await fetch(`${BACKEND}/api/admin/publish`, { method: 'POST', headers: authHdr(), credentials: 'include', body: JSON.stringify(buildBody()) });
       const d = await r.json();
       if (d.success) {
         setPublishResult({ ok: true, count: d.record_count });
-        const updated = await fetch(`${BACKEND}/api/admin/publish/status`, { headers: authHdr() }).then(r => r.json()).catch(() => null);
+        const updated = await fetch(`${BACKEND}/api/admin/publish/status`, { headers: authHdr(), credentials: 'include' }).then(r => r.json()).catch(() => null);
         if (updated) setStatus(updated);
       } else {
         setPublishResult({ ok: false, msg: d.error });

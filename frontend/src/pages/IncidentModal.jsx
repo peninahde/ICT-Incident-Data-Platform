@@ -22,8 +22,9 @@ export default function IncidentModal({
 
   const isAdmin = userRole === 'admin';
   const getAuthHeader = () => {
-    const token = localStorage.getItem('iated_token');
-    return token ? { Authorization: `Bearer ${token}` } : {};
+    const match = document.cookie.match(/(?:^|;\s*)iated_csrf=([^;]*)/);
+    const csrf = match ? decodeURIComponent(match[1]) : '';
+    return { 'X-CSRF-Token': csrf };
   };
 
   const handleFieldFocus = async (fieldId) => {
@@ -468,7 +469,8 @@ export default function IncidentModal({
                         try {
                           const res = await fetch(`http://localhost:5001/api/incidents/${currentRecordId}`, {
                             method: 'DELETE',
-                            headers: getAuthHeader()
+                            headers: getAuthHeader(),
+                            credentials: 'include',
                           });
                           if (res.ok) { onClose(); window.location.reload(); }
                           else console.error("Delete failed");
@@ -553,6 +555,7 @@ export default function IncidentModal({
                         const response = await fetch(url, {
                           method,
                           headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+                          credentials: 'include',
                           body: JSON.stringify(submittable)
                         });
 

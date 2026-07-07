@@ -4,17 +4,20 @@ const AuthContext = createContext(null);
 
 const API = 'http://localhost:5001/api';
 
+function getCsrfToken() {
+  const match = document.cookie.match(/(?:^|;\s*)iated_csrf=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('iated_token');
-    if (!token) { setLoading(false); return; }
-    fetch(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+    fetch(`${API}/auth/me`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data) setUser(data); else localStorage.removeItem('iated_token'); })
-      .catch(() => localStorage.removeItem('iated_token'))
+      .then(data => { if (data) setUser(data); })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
 
@@ -22,6 +25,7 @@ export function AuthProvider({ children }) {
     const res = await fetch(`${API}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify({ email, password })
     });
     if (!res.ok) {
@@ -29,21 +33,17 @@ export function AuthProvider({ children }) {
       try { const err = await res.json(); msg = err.error || msg; } catch (_) {}
       throw new Error(msg);
     }
-    const { token, user: userData } = await res.json();
-    localStorage.setItem('iated_token', token);
+    const { user: userData } = await res.json();
     setUser(userData);
     return userData;
   };
 
   const logout = async () => {
-    const token = localStorage.getItem('iated_token');
-    if (token) {
-      await fetch(`${API}/auth/logout`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` }
-      }).catch(() => {});
-    }
-    localStorage.removeItem('iated_token');
+    await fetch(`${API}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() }
+    }).catch(() => {});
     setUser(null);
   };
 

@@ -1,6 +1,9 @@
 const express = require('express');
 const { Pool } = require('pg');
 const cors = require('cors');
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const cookieParser = require('cookie-parser');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -10,7 +13,13 @@ require('dotenv').config({ path: path.join(__dirname, '../.devcontainer/.env') }
 const app = express();
 const PORT = process.env.PORT || 5001;
 
-app.use(cors());
+const allowedOrigins = process.env.ALLOWED_ORIGINS
+  ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
+  : ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:4173'];
+
+app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(cookieParser());
 app.use(express.json());
 
 const pool = new Pool({
@@ -18,8 +27,6 @@ const pool = new Pool({
 });
 
 // ─── AUTH HELPERS ─────────────────────────────────────────────────────────────
-
-const activeSessions = new Map(); // token -> user object
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -37,21 +44,40 @@ function generateToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 function requireAuth(...roles) {
   return async (req, res, next) => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const sessionToken = req.cookies?.iated_session;
+    if (!sessionToken) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    const token = authHeader.slice(7);
-    const user = activeSessions.get(token);
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid or expired session' });
+
+    // CSRF double-submit validation on every mutating request
+    if (!SAFE_METHODS.has(req.method)) {
+      const csrfHeader = req.headers['x-csrf-token'];
+      const csrfCookie = req.cookies?.iated_csrf;
+      if (!csrfHeader || !csrfCookie || csrfHeader !== csrfCookie) {
+        return res.status(403).json({ error: 'CSRF validation failed' });
+      }
     }
-    if (roles.length > 0 && !roles.includes(user.role)) {
+
+    try {
+      const result = await pool.query(
+        'SELECT user_data FROM sessions WHERE token = $1 AND expires_at > NOW()',
+        [sessionToken]
+      );
+      if (result.rows.length === 0) {
+        return res.status(401).json({ error: 'Invalid or expired session' });
+      }
+      req.user = result.rows[0].user_data;
+    } catch {
+      return res.status(500).json({ error: 'Authentication check failed' });
+    }
+
+    if (roles.length > 0 && !roles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
-    req.user = user;
     next();
   };
 }
@@ -77,6 +103,18 @@ async function initAuthTables() {
         name TEXT NOT NULL
       )
     `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS sessions (
+        token      TEXT PRIMARY KEY,
+        user_id    INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        user_data  JSONB NOT NULL,
+        csrf_token TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT NOW(),
+        expires_at TIMESTAMP NOT NULL
+      )
+    `);
+    await pool.query(`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS csrf_token TEXT NOT NULL DEFAULT ''`);
+    await pool.query('DELETE FROM sessions WHERE expires_at < NOW()');
     await pool.query(`
       CREATE TABLE IF NOT EXISTS pending_incidents (
         id SERIAL PRIMARY KEY,
@@ -137,6 +175,7 @@ async function insertIncidentData(data) {
   const parseDoubter = (val) => val === 'Doubt' ? '1' : (val === 'Terrorism' ? '0' : null);
   const numOrNull = (v) => (v !== undefined && v !== null && v !== '') ? Number(v) : null;
   const strOrNull = (v) => (v && String(v).trim() !== '') ? String(v).trim() : null;
+  const urlOrNull = (v) => { const s = strOrNull(v); return s && /^https?:\/\//i.test(s) ? s : null; };
 
   const queryText = `
     INSERT INTO "iated_data" (
@@ -180,7 +219,7 @@ async function insertIncidentData(data) {
       (SELECT subtype_code FROM targ_subtype_lookup WHERE value = $48 AND target_type_code = (SELECT code FROM targ_type_lookup WHERE value = $44 LIMIT 1) LIMIT 1),
       (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $49 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $45 LIMIT 1) LIMIT 1),
       (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $50 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $46 LIMIT 1) LIMIT 1)
-    ) RETURNING *;
+    ) RETURNING "ID";
   `;
 
   const values = [
@@ -192,12 +231,12 @@ async function insertIncidentData(data) {
     strOrNull(data.summary),     // $6
     strOrNull(data.motive),      // $7
     strOrNull(data.polmov),      // $8
-    strOrNull(data.cite1),       // $9
-    strOrNull(data.cite2),       // $10
-    strOrNull(data.cite3),       // $11
+    urlOrNull(data.cite1),       // $9
+    urlOrNull(data.cite2),       // $10
+    urlOrNull(data.cite3),       // $11
     strOrNull(data.intern_name), // $12
     strOrNull(data.review_by),   // $13
-    strOrNull(data.socmed_link), // $14
+    urlOrNull(data.socmed_link), // $14
     strOrNull(data.helper),      // $15
     strOrNull(data.query),       // $16
     strOrNull(data.soctype1),    // $17
@@ -285,13 +324,13 @@ function buildPublishWhere({ dateStart, dateEnd, countries, regions, attackTypes
   const params = [];
   if (dateStart)            { params.push(dateStart);    conditions.push(`i.date >= $${params.length}`); }
   if (dateEnd)              { params.push(dateEnd);      conditions.push(`i.date <= $${params.length}`); }
-  if (countries?.length)    { params.push(countries);    conditions.push(`i.country = ANY($${params.length}::text[])`); }
-  if (regions?.length)      { params.push(regions);      conditions.push(`i.region = ANY($${params.length}::text[])`); }
-  if (attackTypes?.length)  { params.push(attackTypes);  conditions.push(`i.attacktype1 = ANY($${params.length}::text[])`); }
-  if (targTypes?.length)    { params.push(targTypes);    conditions.push(`i.targtype1 = ANY($${params.length}::text[])`); }
-  if (targSubtypes?.length) { params.push(targSubtypes); conditions.push(`i.targsubtype1 = ANY($${params.length}::text[])`); }
-  if (weapTypes?.length)    { params.push(weapTypes);    conditions.push(`i.weaptype1 = ANY($${params.length}::text[])`); }
-  if (weapSubtypes?.length) { params.push(weapSubtypes); conditions.push(`i.weapsubtype1 = ANY($${params.length}::text[])`); }
+  if (countries?.length)    { params.push(countries);    conditions.push(`i.country::text = ANY($${params.length}::text[])`); }
+  if (regions?.length)      { params.push(regions);      conditions.push(`i.region::text = ANY($${params.length}::text[])`); }
+  if (attackTypes?.length)  { params.push(attackTypes);  conditions.push(`i.attacktype1::text = ANY($${params.length}::text[])`); }
+  if (targTypes?.length)    { params.push(targTypes);    conditions.push(`i.targtype1::text = ANY($${params.length}::text[])`); }
+  if (targSubtypes?.length) { params.push(targSubtypes); conditions.push(`i.targsubtype1::text = ANY($${params.length}::text[])`); }
+  if (weapTypes?.length)    { params.push(weapTypes);    conditions.push(`i.weaptype1::text = ANY($${params.length}::text[])`); }
+  if (weapSubtypes?.length) { params.push(weapSubtypes); conditions.push(`i.weapsubtype1::text = ANY($${params.length}::text[])`); }
   return { params, whereStr: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '' };
 }
 
@@ -388,13 +427,13 @@ app.get('/api/snapshot/kpi', async (req, res) => {
         COUNT(DISTINCT s.country)::INTEGER                       AS countries_affected,
         COUNT(DISTINCT EXTRACT(YEAR FROM s.date))::INTEGER       AS years_covered
       FROM snapshot_incidents s
-      LEFT JOIN country_lookup      c ON s.country    = c.code
-      LEFT JOIN attack_type_lookup  a ON s.attacktype1 = a.code
-      LEFT JOIN region_lookup       r ON s.region     = r.code
+      LEFT JOIN country_lookup      c ON s.country     = c.code::text
+      LEFT JOIN attack_type_lookup  a ON s.attacktype1 = a.code::text
+      LEFT JOIN region_lookup       r ON s.region      = r.code::text
       ${whereStr}
     `, params);
     res.json(result.rows[0]);
-  } catch (err) { console.error('Snapshot KPI error:', err); res.status(500).json({ error: err.message }); }
+  } catch (err) { console.error('Snapshot KPI error:', err); res.status(500).json({ error: 'Query failed' }); }
 });
 
 app.get('/api/snapshot/aggregated', async (req, res) => {
@@ -432,21 +471,21 @@ app.get('/api/snapshot/aggregated', async (req, res) => {
     const result = await pool.query(`
       SELECT ${groupExpr} AS label, (${metricSql})::NUMERIC AS value
       FROM snapshot_incidents s
-      LEFT JOIN country_lookup     c   ON s.country    = c.code
-      LEFT JOIN region_lookup      r   ON s.region     = r.code
-      LEFT JOIN attack_type_lookup a   ON s.attacktype1 = a.code
-      LEFT JOIN targ_type_lookup   tt  ON s.targtype1  = tt.code
-      LEFT JOIN weap_type_lookup   wt  ON s.weaptype1  = wt.code
-      LEFT JOIN ter_sex_lookup     ts  ON s.tersex     = ts.code
-      LEFT JOIN mar_stat_lookup    ms  ON s.marstat    = ms.code
-      LEFT JOIN im_stat_lookup     ims ON s.imstat     = ims.code
+      LEFT JOIN country_lookup     c   ON s.country     = c.code::text
+      LEFT JOIN region_lookup      r   ON s.region      = r.code::text
+      LEFT JOIN attack_type_lookup a   ON s.attacktype1 = a.code::text
+      LEFT JOIN targ_type_lookup   tt  ON s.targtype1   = tt.code::text
+      LEFT JOIN weap_type_lookup   wt  ON s.weaptype1   = wt.code::text
+      LEFT JOIN ter_sex_lookup     ts  ON s.tersex      = ts.code::text
+      LEFT JOIN mar_stat_lookup    ms  ON s.marstat     = ms.code::text
+      LEFT JOIN im_stat_lookup     ims ON s.imstat      = ims.code::text
       ${whereStr}
       GROUP BY ${groupExpr}
       ORDER BY ${timeBased ? `${groupExpr} ASC` : 'value DESC'}
       LIMIT ${limitNum}
     `, params);
     res.json(result.rows);
-  } catch (err) { console.error('Snapshot aggregated error:', err); res.status(500).json({ error: err.message }); }
+  } catch (err) { console.error('Snapshot aggregated error:', err); res.status(500).json({ error: 'Query failed' }); }
 });
 
 app.get('/api/snapshot/options/:field', async (req, res) => {
@@ -465,7 +504,7 @@ app.get('/api/snapshot/options/:field', async (req, res) => {
     const r = await pool.query(`
       SELECT DISTINCT l.value
       FROM snapshot_incidents s
-      JOIN ${cfg.table} l ON s.${cfg.col} = l.${cfg.join}
+      JOIN ${cfg.table} l ON s.${cfg.col} = l.${cfg.join}::text
       WHERE s.${cfg.col} IS NOT NULL
       ORDER BY l.value
     `);
@@ -482,19 +521,40 @@ app.use((req, res, next) => {
 
 // ─── AUTH ENDPOINTS ───────────────────────────────────────────────────────────
 
-app.post('/api/auth/login', async (req, res) => {
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,
+  message: { error: 'Too many login attempts, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+app.post('/api/auth/login', loginLimiter, async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) return res.status(400).json({ error: 'Email and password required' });
   try {
-    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase().trim()]);
+    const result = await pool.query(
+      'SELECT id, email, name, role, password_hash FROM users WHERE email = $1',
+      [email.toLowerCase().trim()]
+    );
     const user = result.rows[0];
     if (!user || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
-    const token = generateToken();
-    const sessionUser = { id: user.id, email: user.email, name: user.name, role: user.role };
-    activeSessions.set(token, sessionUser);
-    res.json({ token, user: sessionUser });
+    const sessionToken = generateToken();
+    const csrfToken    = generateToken();
+    const sessionUser  = { id: user.id, email: user.email, name: user.name, role: user.role };
+    await pool.query(
+      `INSERT INTO sessions (token, user_id, user_data, csrf_token, expires_at)
+       VALUES ($1, $2, $3, $4, NOW() + INTERVAL '8 hours')`,
+      [sessionToken, user.id, JSON.stringify(sessionUser), csrfToken]
+    );
+    const cookieOpts = { sameSite: 'strict', secure: IS_PRODUCTION, maxAge: 8 * 60 * 60 * 1000 };
+    res.cookie('iated_session', sessionToken, { ...cookieOpts, httpOnly: true  });
+    res.cookie('iated_csrf',    csrfToken,    { ...cookieOpts, httpOnly: false }); // JS-readable for double-submit
+    res.json({ user: sessionUser });
   } catch (err) {
     console.error('Login error:', err);
     res.status(500).json({ error: 'Login failed' });
@@ -505,9 +565,15 @@ app.get('/api/auth/me', requireAuth(), (req, res) => {
   res.json(req.user);
 });
 
-app.post('/api/auth/logout', requireAuth(), (req, res) => {
-  const token = req.headers.authorization.slice(7);
-  activeSessions.delete(token);
+app.post('/api/auth/logout', requireAuth(), async (req, res) => {
+  const sessionToken = req.cookies?.iated_session;
+  try {
+    if (sessionToken) await pool.query('DELETE FROM sessions WHERE token = $1', [sessionToken]);
+  } catch (err) {
+    console.error('Logout session delete failed:', err);
+  }
+  res.clearCookie('iated_session');
+  res.clearCookie('iated_csrf');
   res.json({ success: true });
 });
 
@@ -561,7 +627,7 @@ app.post('/api/admin/pending/:id/approve', requireAuth('admin'), async (req, res
     res.json({ success: true });
   } catch (err) {
     console.error('Approve failed:', err);
-    res.status(500).json({ error: 'Failed to approve entry: ' + err.message });
+    res.status(500).json({ error: 'Failed to approve entry' });
   }
 });
 
@@ -719,7 +785,7 @@ app.get('/api/distinct/:columnName', async (req, res) => {
 
 // ─── INCIDENTS ────────────────────────────────────────────────────────────────
 
-app.get('/api/incidents', async (req, res) => {
+app.get('/api/incidents', requireAuth(), async (req, res) => {
     try {
         const { search } = req.query;
 
@@ -898,21 +964,14 @@ app.post('/api/incidents', requireAuth(), async (req, res) => {
     // Admin: direct insert
     try {
         const result = await insertIncidentData(data);
-        res.status(201).json(result.rows[0]);
+        res.status(201).json({ id: result.rows[0].ID });
     } catch (err) {
-        console.error("INSERT failed:", err.message, err.detail);
-        res.status(500).json({
-            error: err.message,
-            detail: err.detail || null,
-            code: err.code || null,
-            routine: err.routine || null,
-            where: err.where || null,
-            constraint: err.constraint || null
-        });
+        console.error("INSERT failed:", err);
+        res.status(500).json({ error: 'Failed to save record' });
     }
 });
 
-app.put('/api/incidents/:id', requireAuth(), async (req, res) => {
+app.put('/api/incidents/:id', requireAuth('admin'), async (req, res) => {
     const { id } = req.params;
     const data = req.body;
 
@@ -955,12 +1014,13 @@ app.put('/api/incidents/:id', requireAuth(), async (req, res) => {
             "weapsubtype1" = (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $34 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $30 LIMIT 1) LIMIT 1),
             "weapsubtype2" = (SELECT subtype_code FROM weap_subtype_lookup WHERE value = $35 AND weapon_type_code = (SELECT code FROM weap_type_lookup WHERE value = $31 LIMIT 1) LIMIT 1)
         WHERE "ID" = $36
-        RETURNING *;
+        RETURNING "ID";
     `;
 
+    const urlOrNull = (v) => { const s = v && String(v).trim(); return s && /^https?:\/\//i.test(s) ? s : null; };
     const values = [
         validatedDate, data.provstate, data.city, data.summary, data.motive,
-        data.cite1, data.cite2, data.intern_name, data.review_by,
+        urlOrNull(data.cite1), urlOrNull(data.cite2), data.intern_name, data.review_by,
         parseYesNo(data.crit1), parseYesNo(data.crit2), parseYesNo(data.crit3),
         parseYesNo(data.success), parseDoubter(data.doubter),
         parseYesNo(data.crim), parseYesNo(data.socmed), parseYesNo(data.announce),
@@ -977,10 +1037,10 @@ app.put('/api/incidents/:id', requireAuth(), async (req, res) => {
     try {
         const result = await pool.query(queryText, values);
         if (result.rows.length === 0) return res.status(404).json({ error: 'Record not found' });
-        res.json(result.rows[0]);
+        res.json({ id: result.rows[0].ID });
     } catch (err) {
         console.error("Update failed:", err);
-        res.status(500).json({ error: "Failed to update record." });
+        res.status(500).json({ error: 'Failed to update record' });
     }
 });
 
@@ -999,7 +1059,7 @@ app.delete('/api/incidents/:id', requireAuth('admin'), async (req, res) => {
 
 // ─── SUPERSET ─────────────────────────────────────────────────────────────────
 
-app.get('/api/superset/guest-token', async (req, res) => {
+app.get('/api/superset/guest-token', requireAuth(), async (req, res) => {
   const { dashboardId } = req.query;
   if (!dashboardId) return res.status(400).json({ error: 'dashboardId is required' });
   try {
@@ -1070,8 +1130,33 @@ app.get('/api/dashboard/config', (req, res) => {
   }
 });
 
+const VALID_MODULE_TYPES  = new Set(['kpi','bar','line','pie','donut','hbar','area','map','table']);
+const VALID_GROUPBY       = new Set(['country','region','attacktype1','targtype1','weaptype1','year','month','dayweek','doubter','success','tersex','marstat','imstat']);
+const VALID_METRICS       = new Set(['count','nkill','nkillter','nwoundter']);
+const VALID_SIZES         = new Set(['small','medium','large','full']);
+const VALID_THEMES        = new Set(['dark','light']);
+
+function validateDashboardConfig(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  if (body.theme !== undefined && !VALID_THEMES.has(body.theme)) return false;
+  if (body.dashboardTitle !== undefined && typeof body.dashboardTitle !== 'string') return false;
+  if (body.modules !== undefined) {
+    if (!Array.isArray(body.modules)) return false;
+    for (const mod of body.modules) {
+      if (!mod || typeof mod !== 'object') return false;
+      if (mod.type    && !VALID_MODULE_TYPES.has(mod.type))  return false;
+      if (mod.groupBy && !VALID_GROUPBY.has(mod.groupBy))    return false;
+      if (mod.metric  && !VALID_METRICS.has(mod.metric))     return false;
+      if (mod.size    && !VALID_SIZES.has(mod.size))         return false;
+    }
+  }
+  return true;
+}
+
 // Admin only: save dashboard config
 app.post('/api/dashboard/config', requireAuth('admin'), (req, res) => {
+  if (!validateDashboardConfig(req.body))
+    return res.status(400).json({ error: 'Invalid dashboard configuration' });
   try {
     fs.writeFileSync(DASHBOARD_CONFIG_PATH, JSON.stringify(req.body, null, 2));
     res.json({ success: true });
@@ -1080,7 +1165,7 @@ app.post('/api/dashboard/config', requireAuth('admin'), (req, res) => {
   }
 });
 
-app.get('/api/dashboard/kpi', async (req, res) => {
+app.get('/api/dashboard/kpi', requireAuth(), async (req, res) => {
   const { dateStart, dateEnd, country, attacktype1, region } = req.query;
   const params = [];
   const where = [];
@@ -1108,11 +1193,11 @@ app.get('/api/dashboard/kpi', async (req, res) => {
     res.json(result.rows[0]);
   } catch (err) {
     console.error('KPI query failed:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Query failed' });
   }
 });
 
-app.get('/api/dashboard/aggregated', async (req, res) => {
+app.get('/api/dashboard/aggregated', requireAuth(), async (req, res) => {
   const { groupBy, metric = 'count', dateStart, dateEnd, country, region, attacktype1, targtype1, weaptype1 } = req.query;
   const limitNum = Math.min(parseInt(req.query.limit) || 20, 500);
 
@@ -1180,20 +1265,8 @@ app.get('/api/dashboard/aggregated', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('Aggregated query failed:', err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Query failed' });
   }
-});
-
-// ─── DEBUG ────────────────────────────────────────────────────────────────────
-
-app.get('/api/debug/schema', async (req, res) => {
-  const [triggers, rules, constraints, tableType] = await Promise.all([
-    pool.query(`SELECT trigger_name, event_manipulation, action_statement FROM information_schema.triggers WHERE event_object_table = 'iated_data'`),
-    pool.query(`SELECT rulename, ev_type, ev_qual, ev_action FROM pg_rules WHERE tablename = 'iated_data'`),
-    pool.query(`SELECT constraint_name, constraint_type, check_clause FROM information_schema.table_constraints tc LEFT JOIN information_schema.check_constraints cc USING (constraint_name, constraint_schema) WHERE tc.table_name = 'iated_data'`),
-    pool.query(`SELECT table_type FROM information_schema.tables WHERE table_name = 'iated_data'`),
-  ]);
-  res.json({ tableType: tableType.rows, triggers: triggers.rows, rules: rules.rows, constraints: constraints.rows });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
