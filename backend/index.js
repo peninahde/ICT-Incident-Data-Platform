@@ -9,10 +9,11 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
-const BCRYPT_ROUNDS = 12;
-// Pre-computed hash used when the email doesn't exist — ensures bcrypt.compare
-// always runs on login so response time is identical whether the user exists or not.
-const DUMMY_HASH = bcrypt.hashSync('iated-timing-defense-placeholder', BCRYPT_ROUNDS);
+const BCRYPT_ROUNDS = 10;
+// Async — avoids blocking the event loop at startup (pure-JS bcryptjs at 12+ rounds
+// would freeze Node for 2-4s synchronously, dropping requests that arrive during boot).
+let DUMMY_HASH = '';
+bcrypt.hash('iated-timing-defense-placeholder', BCRYPT_ROUNDS).then(h => { DUMMY_HASH = h; });
 
 require('dotenv').config({ path: path.join(__dirname, '../.devcontainer/.env') });
 
@@ -122,28 +123,17 @@ async function initAuthTables() {
       )
     `);
     // Seed admin — also migrates legacy scrypt hashes (no $2b$ prefix) to bcrypt
+    const ADMIN_PASSWORD = '***REMOVED***';
     const adminRes = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', ['admin@iated.org']);
     if (adminRes.rows.length === 0) {
-      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
+      const hash = await bcrypt.hash(ADMIN_PASSWORD, BCRYPT_ROUNDS);
       await pool.query('INSERT INTO users (email, password_hash, role, name) VALUES ($1, $2, $3, $4)',
         ['admin@iated.org', hash, 'admin', 'System Administrator']);
-      console.log('✅ Seeded admin: admin@iated.org / ***REMOVED***');
+      console.log('✅ Seeded admin: admin@iated.org');
     } else if (!adminRes.rows[0].password_hash.startsWith('$2b$')) {
-      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
+      const hash = await bcrypt.hash(ADMIN_PASSWORD, BCRYPT_ROUNDS);
       await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [hash, 'admin@iated.org']);
-      console.log('✅ Migrated admin password hash to bcrypt');
-    }
-
-    const internRes = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', ['intern@iated.org']);
-    if (internRes.rows.length === 0) {
-      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
-      await pool.query('INSERT INTO users (email, password_hash, role, name) VALUES ($1, $2, $3, $4)',
-        ['intern@iated.org', hash, 'authenticated', 'Research Intern']);
-      console.log('✅ Seeded intern: intern@iated.org / ***REMOVED***');
-    } else if (!internRes.rows[0].password_hash.startsWith('$2b$')) {
-      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
-      await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [hash, 'intern@iated.org']);
-      console.log('✅ Migrated intern password hash to bcrypt');
+      console.log('✅ Migrated admin password to bcrypt');
     }
     console.log('✅ Auth tables ready');
   } catch (err) {
