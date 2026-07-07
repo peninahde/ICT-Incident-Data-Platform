@@ -9,6 +9,7 @@ import DataEntry from './pages/DataEntry';
 import Codebook from './pages/Codebook';
 import CodebookDetail from './pages/CodebookDetail';
 import AdminReview from './pages/AdminReview';
+import UserManagement from './pages/UserManagement';
 import Login from './pages/Login';
 
 export default function App() {
@@ -52,6 +53,11 @@ export default function App() {
             <Route path="admin/review" element={
               <ProtectedRoute roles={['admin']}>
                 <AdminReview />
+              </ProtectedRoute>
+            } />
+            <Route path="admin/users" element={
+              <ProtectedRoute roles={['admin']}>
+                <UserManagement />
               </ProtectedRoute>
             } />
           </Route>

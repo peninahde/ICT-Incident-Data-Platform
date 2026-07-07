@@ -4,9 +4,15 @@ const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const cookieParser = require('cookie-parser');
+const bcrypt = require('bcryptjs');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+
+const BCRYPT_ROUNDS = 12;
+// Pre-computed hash used when the email doesn't exist — ensures bcrypt.compare
+// always runs on login so response time is identical whether the user exists or not.
+const DUMMY_HASH = bcrypt.hashSync('iated-timing-defense-placeholder', BCRYPT_ROUNDS);
 
 require('dotenv').config({ path: path.join(__dirname, '../.devcontainer/.env') });
 
@@ -27,18 +33,6 @@ const pool = new Pool({
 });
 
 // ─── AUTH HELPERS ─────────────────────────────────────────────────────────────
-
-function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
-}
-
-function verifyPassword(password, stored) {
-  const [salt, hash] = stored.split(':');
-  const verify = crypto.scryptSync(password, salt, 64).toString('hex');
-  return verify === hash;
-}
 
 function generateToken() {
   return crypto.randomBytes(32).toString('hex');
@@ -127,17 +121,29 @@ async function initAuthTables() {
         denial_reason TEXT
       )
     `);
-    const adminCheck = await pool.query('SELECT id FROM users WHERE email = $1', ['admin@iated.org']);
-    if (adminCheck.rows.length === 0) {
+    // Seed admin — also migrates legacy scrypt hashes (no $2b$ prefix) to bcrypt
+    const adminRes = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', ['admin@iated.org']);
+    if (adminRes.rows.length === 0) {
+      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
       await pool.query('INSERT INTO users (email, password_hash, role, name) VALUES ($1, $2, $3, $4)',
-        ['admin@iated.org', hashPassword('***REMOVED***'), 'admin', 'System Administrator']);
+        ['admin@iated.org', hash, 'admin', 'System Administrator']);
       console.log('✅ Seeded admin: admin@iated.org / ***REMOVED***');
+    } else if (!adminRes.rows[0].password_hash.startsWith('$2b$')) {
+      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
+      await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [hash, 'admin@iated.org']);
+      console.log('✅ Migrated admin password hash to bcrypt');
     }
-    const internCheck = await pool.query('SELECT id FROM users WHERE email = $1', ['intern@iated.org']);
-    if (internCheck.rows.length === 0) {
+
+    const internRes = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', ['intern@iated.org']);
+    if (internRes.rows.length === 0) {
+      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
       await pool.query('INSERT INTO users (email, password_hash, role, name) VALUES ($1, $2, $3, $4)',
-        ['intern@iated.org', hashPassword('***REMOVED***'), 'authenticated', 'Research Intern']);
+        ['intern@iated.org', hash, 'authenticated', 'Research Intern']);
       console.log('✅ Seeded intern: intern@iated.org / ***REMOVED***');
+    } else if (!internRes.rows[0].password_hash.startsWith('$2b$')) {
+      const hash = await bcrypt.hash('***REMOVED***', BCRYPT_ROUNDS);
+      await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [hash, 'intern@iated.org']);
+      console.log('✅ Migrated intern password hash to bcrypt');
     }
     console.log('✅ Auth tables ready');
   } catch (err) {
@@ -523,7 +529,7 @@ app.use((req, res, next) => {
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10,
+  max: 5,
   message: { error: 'Too many login attempts, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -540,7 +546,12 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
       [email.toLowerCase().trim()]
     );
     const user = result.rows[0];
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    // Always run bcrypt.compare — prevents timing-based user-enumeration attacks.
+    // If the email doesn't exist we compare against DUMMY_HASH so the response
+    // time is indistinguishable from a real wrong-password attempt.
+    const hashToCheck = user ? user.password_hash : DUMMY_HASH;
+    const passwordMatch = await bcrypt.compare(password, hashToCheck);
+    if (!user || !passwordMatch) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
     const sessionToken = generateToken();
@@ -575,6 +586,57 @@ app.post('/api/auth/logout', requireAuth(), async (req, res) => {
   res.clearCookie('iated_session');
   res.clearCookie('iated_csrf');
   res.json({ success: true });
+});
+
+// ─── USER MANAGEMENT (admin only) ────────────────────────────────────────────
+
+app.get('/api/admin/users', requireAuth('admin'), async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT id, email, name, role FROM users ORDER BY id ASC'
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('List users failed:', err);
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+app.post('/api/admin/users', requireAuth('admin'), async (req, res) => {
+  const { email, name, password, role } = req.body;
+  if (!email || !name || !password || !role)
+    return res.status(400).json({ error: 'Email, name, password, and role are required' });
+  if (!['admin', 'authenticated'].includes(role))
+    return res.status(400).json({ error: 'Invalid role' });
+  if (password.length < 8)
+    return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  try {
+    const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    const result = await pool.query(
+      'INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, email, name, role',
+      [email.toLowerCase().trim(), name.trim(), hash, role]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    if (err.code === '23505')
+      return res.status(409).json({ error: 'A user with that email already exists' });
+    console.error('Create user failed:', err);
+    res.status(500).json({ error: 'Failed to create user' });
+  }
+});
+
+app.delete('/api/admin/users/:id', requireAuth('admin'), async (req, res) => {
+  const { id } = req.params;
+  if (parseInt(id) === req.user.id)
+    return res.status(400).json({ error: 'You cannot delete your own account' });
+  try {
+    const result = await pool.query('DELETE FROM users WHERE id = $1 RETURNING id', [id]);
+    if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Delete user failed:', err);
+    res.status(500).json({ error: 'Failed to delete user' });
+  }
 });
 
 // ─── PENDING INCIDENTS ────────────────────────────────────────────────────────
@@ -1269,6 +1331,66 @@ app.get('/api/dashboard/aggregated', requireAuth(), async (req, res) => {
   }
 });
 
+// ─── MFA BLUEPRINT (TOTP via otplib) ─────────────────────────────────────────
+//
+// To activate:
+//   1. npm install otplib qrcode
+//   2. Uncomment the require lines and all routes below.
+//   3. Run the ALTER TABLE migration once so the columns exist.
+//   4. On the frontend: after login, if res.mfaRequired === true, show a TOTP
+//      input and POST it to /api/auth/mfa/validate with the session cookie still
+//      present (the session exists but is flagged as not fully authenticated).
+//
+// const { authenticator } = require('otplib');
+// const QRCode = require('qrcode');
+//
+// -- DB migration (run once) --
+// ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret      TEXT;
+// ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled     BOOLEAN NOT NULL DEFAULT FALSE;
+// ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_pending_secret TEXT;
+//
+// -- Step 1: generate a secret and return a QR code URI for the authenticator app --
+// app.post('/api/auth/mfa/setup', requireAuth(), async (req, res) => {
+//   const secret = authenticator.generateSecret();
+//   await pool.query('UPDATE users SET mfa_pending_secret = $1 WHERE id = $2', [secret, req.user.id]);
+//   const otpauth = authenticator.keyuri(req.user.email, 'IATED', secret);
+//   const qrDataUrl = await QRCode.toDataURL(otpauth);
+//   res.json({ qrDataUrl, secret }); // show both so users can also enter manually
+// });
+//
+// -- Step 2: user scans QR and confirms with a live TOTP code; activates MFA --
+// app.post('/api/auth/mfa/verify-setup', requireAuth(), async (req, res) => {
+//   const { token } = req.body;
+//   const row = await pool.query('SELECT mfa_pending_secret FROM users WHERE id = $1', [req.user.id]);
+//   const pendingSecret = row.rows[0]?.mfa_pending_secret;
+//   if (!pendingSecret) return res.status(400).json({ error: 'No pending MFA setup' });
+//   if (!authenticator.check(token, pendingSecret))
+//     return res.status(401).json({ error: 'Invalid code — try again' });
+//   await pool.query(
+//     'UPDATE users SET mfa_secret = $1, mfa_enabled = TRUE, mfa_pending_secret = NULL WHERE id = $2',
+//     [pendingSecret, req.user.id]
+//   );
+//   res.json({ success: true });
+// });
+//
+// -- Step 3: call this during login AFTER password check when mfa_enabled = true --
+// app.post('/api/auth/mfa/validate', requireAuth(), async (req, res) => {
+//   const { token } = req.body;
+//   const row = await pool.query('SELECT mfa_secret, mfa_enabled FROM users WHERE id = $1', [req.user.id]);
+//   const { mfa_secret, mfa_enabled } = row.rows[0] || {};
+//   if (!mfa_enabled) return res.status(400).json({ error: 'MFA not enabled for this account' });
+//   if (!authenticator.check(token, mfa_secret))
+//     return res.status(401).json({ error: 'Invalid authenticator code' });
+//   // Mark session as fully MFA-verified (add an mfa_verified BOOLEAN column to sessions)
+//   await pool.query('UPDATE sessions SET mfa_verified = TRUE WHERE token = $1', [req.cookies.iated_session]);
+//   res.json({ success: true });
+// });
+//
+// -- Modify requireAuth to gate on mfa_verified when mfa_enabled = true --
+// Add to the session lookup:
+//   if (req.user.mfa_enabled && !sessionRow.mfa_verified)
+//     return res.status(403).json({ error: 'MFA verification required', mfaRequired: true });
+//
 // ─────────────────────────────────────────────────────────────────────────────
 
 app.listen(PORT, '0.0.0.0', () => {

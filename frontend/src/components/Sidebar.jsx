@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { FileInput, BookOpen, LayoutDashboard, ClipboardCheck } from 'lucide-react';
+import { FileInput, BookOpen, LayoutDashboard, ClipboardCheck, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Sidebar({ isOpen, toggleSidebar }) {
@@ -107,6 +107,11 @@ export default function Sidebar({ isOpen, toggleSidebar }) {
             <NavLink to="/codebook" style={linkStyle}>
               <BookOpen size={16} />
               <span>Codebook Registry</span>
+            </NavLink>
+
+            <NavLink to="/admin/users" style={linkStyle}>
+              <Users size={16} />
+              <span>User Management</span>
             </NavLink>
 
             <NavLink to="/dashboard-admin" style={linkStyle}>

@@ -127,9 +127,6 @@ export default function Login() {
         </form>
       </div>
 
-      <p style={{ marginTop: '2rem', fontSize: '0.8rem', color: '#475569', textAlign: 'center' }}>
-        <a href="/" style={{ color: '#60a5fa', textDecoration: 'none' }}>← Back to public dashboard</a>
-      </p>
     </div>
   );
 }
