@@ -62,7 +62,7 @@ export default function Login() {
           Sign in to your account
         </h1>
         <p style={{ fontSize: '0.85rem', color: '#94a3b8', margin: '0 0 2rem 0' }}>
-          International Analytical Terrorism Event Database
+
         </p>
 
         {error && (
