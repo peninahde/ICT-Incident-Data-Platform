@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X, Globe, Shield, Users, Target, FileText, CheckCircle, Edit2, Lock, AlertTriangle, ClipboardCheck } from 'lucide-react';
+import { API_BASE } from '../config';
 
 export default function IncidentModal({
   isOpen,
@@ -75,14 +76,14 @@ export default function IncidentModal({
     try {
       let values = [];
       if (freeTextFields.includes(fieldId)) {
-        const response = await fetch(`http://localhost:5001/api/distinct/${fieldId}`);
+        const response = await fetch(`${API_BASE}/api/distinct/${fieldId}`);
         if (response.ok) {
           const list = await response.json();
           values = list.map(item => String(item)).filter(Boolean);
         }
       } else {
         const endpoint = endpointAlias[fieldId] || fieldId;
-        const response = await fetch(`http://localhost:5001/api/options/${endpoint}`);
+        const response = await fetch(`${API_BASE}/api/options/${endpoint}`);
         if (response.ok) {
           const list = await response.json();
           values = list.map(item => (typeof item === 'object' && item.value !== undefined) ? item.value : String(item));

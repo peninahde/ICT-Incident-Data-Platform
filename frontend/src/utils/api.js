@@ -1,4 +1,5 @@
-const API_BASE_URL = 'http://localhost:5001/api';
+import { API_BASE } from '../config';
+const API_BASE_URL = `${API_BASE}/api`;
 
 // Use this wherever a user-supplied URL is rendered as an <a href>.
 // Blocks javascript:, data:, and other non-http(s) schemes.

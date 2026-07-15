@@ -135,6 +135,20 @@ async function initAuthTables() {
       await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [hash, 'admin@iated.org']);
       console.log('✅ Migrated admin password to bcrypt');
     }
+
+    const INTERN_PASSWORD = '***REMOVED***';
+    const internRes = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', ['intern@iated.org']);
+    if (internRes.rows.length === 0) {
+      const hash = await bcrypt.hash(INTERN_PASSWORD, BCRYPT_ROUNDS);
+      await pool.query('INSERT INTO users (email, password_hash, role, name) VALUES ($1, $2, $3, $4)',
+        ['intern@iated.org', hash, 'authenticated', 'Research Intern']);
+      console.log('✅ Seeded intern: intern@iated.org');
+    } else if (!internRes.rows[0].password_hash.startsWith('$2b$')) {
+      const hash = await bcrypt.hash(INTERN_PASSWORD, BCRYPT_ROUNDS);
+      await pool.query('UPDATE users SET password_hash = $1 WHERE email = $2', [hash, 'intern@iated.org']);
+      console.log('✅ Migrated intern password to bcrypt');
+    }
+
     console.log('✅ Auth tables ready');
   } catch (err) {
     console.error('Failed to initialize auth tables:', err);

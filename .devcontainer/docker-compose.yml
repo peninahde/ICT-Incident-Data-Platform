@@ -56,7 +56,7 @@ services:
       - SUPERSET_CONFIG_PATH=/app/superset_home/superset_config.py
       - ENABLE_CORS=True
       - TALISMAN_ENABLED=False
-      - HTTP_HEADERS={"X-Frame-Options":"ALLOWALL"}
+      - HTTP_HEADERS=``{"X-Frame-Options":"ALLOWALL"}
       - SESSION_COOKIE_SAMESITE=None
       - PUBLIC_ROLE_LIKE=Alpha
       - SUPERSET_FEATURE_EMBEDDED_SUPERSET=true

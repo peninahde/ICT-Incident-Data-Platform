@@ -1,8 +1,9 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import { API_BASE } from '../config';
 
 const AuthContext = createContext(null);
 
-const API = 'http://localhost:5001/api';
+const API = `${API_BASE}/api`;
 
 function getCsrfToken() {
   const match = document.cookie.match(/(?:^|;\s*)iated_csrf=([^;]*)/);

@@ -1,12 +1,9 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, ChevronDown, ChevronUp, Clock } from 'lucide-react';
+import { csrfHeaders } from '../utils/api';
+import { API_BASE } from '../config';
 
-const API = 'http://localhost:5001/api';
-
-function getAuthHeaders() {
-  const token = localStorage.getItem('iated_token');
-  return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' };
-}
+const API = `${API_BASE}/api`;
 
 const FIELD_LABELS = {
   date: 'Date', dayweek: 'Day of Week', country: 'Country', region: 'Region',
@@ -31,7 +28,7 @@ export default function AdminReview() {
   const fetchEntries = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/admin/pending`, { headers: getAuthHeaders() });
+      const res = await fetch(`${API}/admin/pending`, { credentials: 'include' });
       const data = await res.json();
       setEntries(data);
     } catch (err) {
@@ -48,7 +45,8 @@ export default function AdminReview() {
     try {
       const res = await fetch(`${API}/admin/pending/${id}/approve`, {
         method: 'POST',
-        headers: getAuthHeaders()
+        headers: csrfHeaders(),
+        credentials: 'include'
       });
       if (res.ok) fetchEntries();
       else { const err = await res.json(); alert('Approve failed: ' + err.error); }
@@ -64,7 +62,8 @@ export default function AdminReview() {
     try {
       const res = await fetch(`${API}/admin/pending/${id}/deny`, {
         method: 'POST',
-        headers: getAuthHeaders(),
+        headers: csrfHeaders(),
+        credentials: 'include',
         body: JSON.stringify({ reason: denyReason })
       });
       if (res.ok) { setDenyModal(null); setDenyReason(''); fetchEntries(); }

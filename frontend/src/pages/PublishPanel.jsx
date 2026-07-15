@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, Globe, Upload, RefreshCw, Check } from 'lucide-react';
 
-const BACKEND = 'http://localhost:5001';
+import { API_BASE } from '../config';
+const BACKEND = API_BASE;
 const getCsrf = () => { const m = document.cookie.match(/(?:^|;\s*)iated_csrf=([^;]*)/); return m ? decodeURIComponent(m[1]) : ''; };
 const authHdr = () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrf() });
 

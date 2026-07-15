@@ -4,13 +4,14 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import {
-  Maximize2, Minimize2, SlidersHorizontal, RefreshCw,
+  Maximize2, Minimize2, SlidersHorizontal, RefreshCw, X,
 } from 'lucide-react';
 
 const MapChart       = lazy(() => import('../components/dashboard/MapChart'));
 const CustomPieChart = lazy(() => import('../components/dashboard/CustomPieChart'));
 
-const BACKEND = 'http://localhost:5001';
+import { API_BASE } from '../config';
+const BACKEND = API_BASE;
 
 const EMPTY_FILTERS = { dateStart:'', dateEnd:'', country:'', region:'', attacktype1:'', targtype1:'', weaptype1:'' };
 

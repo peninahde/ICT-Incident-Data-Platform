@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, X, Check } from 'lucide-react';
+import { csrfHeaders } from '../utils/api';
+import { API_BASE } from '../config';
 
-const BACKEND = 'http://localhost:5001';
+const BACKEND = API_BASE;
 
 const SUBTYPE_IDS = ['targsubtype1', 'targsubtype2', 'weapsubtype1', 'weapsubtype2'];
 
@@ -63,10 +65,10 @@ export default function CodebookDetail() {
         ? { parent_code: parentCode.trim(), code: code.trim(), value: value.trim() }
         : { code: code.trim(), value: value.trim() };
 
-      const token = localStorage.getItem('iated_token');
       const res = await fetch(`${BACKEND}/api/codebook/entry/${id}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: csrfHeaders(),
+        credentials: 'include',
         body: JSON.stringify(body),
       });
 

@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { UserPlus, Trash2, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { csrfHeaders } from '../utils/api';
+import { API_BASE } from '../config';
 
-const BACKEND = 'http://localhost:5001';
+const BACKEND = API_BASE;
 
 const ROLE_LABELS = {
   admin: 'Admin',
@@ -112,7 +113,7 @@ export default function UserManagement() {
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto', fontFamily: '"Inter", -apple-system, sans-serif' }}>
+    <div style={{ maxWidth: 720, margin: '0 auto', fontFamily: '"Inter", -apple-system, sans-serif', paddingBottom: '3rem' }}>
       <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a', marginBottom: '0.4rem' }}>
         User Management
       </h1>

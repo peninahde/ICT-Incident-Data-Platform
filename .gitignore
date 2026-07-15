@@ -1,4 +1,6 @@
 db-data/
 .env
+.env.prod
 node_modules/
+frontend/dist/
 .DS_Store
