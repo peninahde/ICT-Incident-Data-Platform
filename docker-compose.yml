@@ -1,0 +1,46 @@
+services:
+
+  database:
+    image: postgres:16
+    container_name: iated_database
+    environment:
+      POSTGRES_USER: iated
+      POSTGRES_PASSWORD: ***REMOVED***
+      POSTGRES_DB: iated
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./.devcontainer/iated.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iated"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: iated_backend
+    environment:
+      DATABASE_URL: postgresql://iated:***REMOVED***@database:5432/iated
+      ALLOWED_ORIGINS: http://localhost
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    image: nginx:alpine
+    container_name: iated_frontend
+    ports:
+      - "80:80"
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  db-data:
