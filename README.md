@@ -2,14 +2,34 @@
 
 ## Running locally (for review and testing)
 
-**You need:** Docker Desktop installed and running (the whale icon in your taskbar).
+**You need two things installed:** [GitHub Desktop](https://desktop.github.com) and [Docker Desktop](https://www.docker.com/products/docker-desktop). No coding tools, no terminal, no IDE.
 
-1. Open Docker Desktop and wait until it says **Engine running** in the bottom-left corner.
-2. Double-click **`start.bat`** in this folder.
-3. A window will run for ~30 seconds then close. Your browser will open automatically.
+### First time only — download the project
+
+**Option A — GitHub Desktop (easier for updates)**
+1. Open **GitHub Desktop** → **File → Clone Repository**
+2. Find **iated** in the list → the default save location is fine → click **Clone**
+3. Once it finishes, click **Show in Explorer** to open the folder — this is where `start.bat` lives
+
+**Option B — GitHub website (no app needed)**
+1. Go to the repository on github.com
+2. Click the green **Code** button → **Download ZIP**
+3. Extract the ZIP somewhere easy to find (e.g. your Desktop or Documents)
+4. Open the extracted folder — `start.bat` is inside
+
+> **Getting updates (Option B):** Re-download and extract the ZIP again, replacing the old folder, then run `start.bat`.
+
+### Every time — starting the site
+
+1. Open **Docker Desktop** and wait until the bottom-left shows a green icon and says **Engine running**. You can minimise it after.
+2. Open the project folder and double-click the start script for your system:
+   - **Windows:** double-click **`start.bat`**
+   - **Mac:** double-click **`start.command`**
+     > First time on Mac only: right-click `start.command` → **Open** → **Open** (to get past the Mac security warning). After that, double-click works normally.
+3. A terminal window runs for ~30 seconds then closes. Your browser will open automatically.
 4. The site is at **http://localhost**
 
-You do not need to edit any files, run any commands, or keep any windows open. The site runs in the background until you shut down your computer.
+You do not need to open any code, edit any files, or keep any windows open. The site runs in the background until you shut down your computer.
 
 **Test logins:**
 
@@ -18,7 +38,7 @@ You do not need to edit any files, run any commands, or keep any windows open. T
 | Admin | admin@iated.org | ***REMOVED*** |
 | Intern | intern@iated.org | ***REMOVED*** |
 
-**When there's an update:** Pull latest in GitHub Desktop, then double-click `start.bat` again.
+**When there's an update:** Open GitHub Desktop → click **Fetch origin** → **Pull origin** → double-click `start.bat` again.
 
 **To stop manually:** Open Docker Desktop → Containers → click Stop next to `iated`.
 
