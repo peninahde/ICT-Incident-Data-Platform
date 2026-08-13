@@ -8,6 +8,8 @@ spreadsheet-driven workflow.
 
 **Stack:** React (Vite) · Node.js/Express · PostgreSQL · Docker · nginx · Apache Superset
 
+![IATED analytics dashboard — KPIs, world map, and incident charts](docs/dashboard-screenshot.png)
+
 ## Features
 
 - **Role-based data entry & review** — researchers submit incident records through a
