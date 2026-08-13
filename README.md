@@ -1,87 +1,118 @@
-# IATED — Internal Database
+# IATED
 
-## Running locally (for review and testing)
+A full-stack incident data platform built during a software engineering internship at
+[ICT (International Institute for Counter-Terrorism)](https://www.ict.org.il/). IATED lets
+researchers submit and review structured incident records and gives analysts a live,
+filterable dashboard over the resulting dataset — replacing what had been a manual,
+spreadsheet-driven workflow.
 
-**You need two things installed:** [GitHub Desktop](https://desktop.github.com) and [Docker Desktop](https://www.docker.com/products/docker-desktop). No coding tools, no terminal, no IDE.
+**Stack:** React (Vite) · Node.js/Express · PostgreSQL · Docker · nginx · Apache Superset
 
-### First time only — download the project
+## Features
 
-**Option A — GitHub Desktop (easier for updates)**
-1. Open **GitHub Desktop** → **File → Clone Repository**
-2. Find **iated** in the list → the default save location is fine → click **Clone**
-3. Once it finishes, click **Show in Explorer** to open the folder — this is where `start.bat` lives
+- **Role-based data entry & review** — researchers submit incident records through a
+  structured form; admins approve or deny submissions before they land in the dataset.
+- **Codebook-driven fields** — dropdowns (attack type, weapon type, target type, region,
+  country, etc.) are backed by editable codebook tables rather than hardcoded enums.
+- **Live analytics dashboard** — KPIs, maps, and charts (bar/line/pie/area) built with
+  Recharts, filterable by date, country, region, attack type, target type, and weapon type.
+- **Configurable dashboard layout** — admins can add, resize, recolor, and reorder dashboard
+  modules; the layout is persisted and served to every viewer.
+- **Embedded Superset dashboard** — an alternate, Superset-powered analytics view (guest-token
+  embedding) is wired in and can be swapped back in as the primary dashboard.
+- **Public vs. authenticated views** — a public read-only dashboard for external visibility,
+  separate from the authenticated research/admin tooling.
+- **Session-based auth** — server-side sessions with bcrypt password hashing, CSRF
+  double-submit protection, rate-limited login, and role checks (`admin` / `authenticated`)
+  enforced on every mutating endpoint.
 
-**Option B — GitHub website (no app needed)**
-1. Go to the repository on github.com
-2. Click the green **Code** button → **Download ZIP**
-3. Extract the ZIP somewhere easy to find (e.g. your Desktop or Documents)
-4. Open the extracted folder — `start.bat` is inside
+## Architecture
 
-> **Getting updates (Option B):** Re-download and extract the ZIP again, replacing the old folder, then run `start.bat`.
+```
+┌───────────┐      ┌──────────┐      ┌────────────┐
+│  frontend │─────▶│  nginx   │─────▶│  backend   │──────┐
+│  (React)  │      │ (reverse │      │ (Express)  │      │
+└───────────┘      │  proxy)  │      └────────────┘      ▼
+                    └──────────┘            │       ┌──────────┐
+                                             └──────▶│ postgres │
+                                                      └──────────┘
+```
 
-### Every time — starting the site
+nginx serves the built frontend and proxies `/api/*` to the backend; the backend is the
+only service that talks to Postgres. Apache Superset (dev-container profile only) sits
+alongside as an alternate analytics engine, embedded via guest tokens.
 
-1. Open **Docker Desktop** and wait until the bottom-left shows a green icon and says **Engine running**. You can minimise it after.
-2. Open the project folder and double-click the start script for your system:
-   - **Windows:** double-click **`start.bat`**
-   - **Mac:** double-click **`start.command`**
-     > First time on Mac only: right-click `start.command` → **Open** → **Open** (to get past the Mac security warning). After that, double-click works normally.
-3. A terminal window runs for ~30 seconds then closes. Your browser will open automatically.
-4. The site is at **http://localhost**
+```
+backend/            Node.js/Express API — auth, incident CRUD, codebooks, dashboard data
+  codebooks/         Reference CSVs (attack type, country, weapon type, ...)
+  db-migrations/      SQL run against a fresh database
+frontend/            React app (Vite)
+  src/pages/           Login, DataEntry, AdminReview, Codebook, DashboardAdmin,
+                       PublicDashboard, SupersetDashboard, UserManagement
+nginx.conf           Reverse proxy config (serves frontend, routes /api to backend)
+docker-compose.yml         Local / reviewer testing
+docker-compose.prod.yml    Production deployment
+.devcontainer/              VS Code Dev Container (adds Superset + Redis for local dev)
+```
 
-You do not need to open any code, edit any files, or keep any windows open. The site runs in the background until you shut down your computer.
+## Running it locally (no coding tools needed)
+
+**You need:** [GitHub Desktop](https://desktop.github.com) and
+[Docker Desktop](https://www.docker.com/products/docker-desktop).
+
+1. Clone this repo (GitHub Desktop, or **Code → Download ZIP**).
+2. Open **Docker Desktop** and wait for it to say **Engine running**.
+3. Double-click the start script for your OS: **`start.bat`** (Windows) or
+   **`start.command`** (Mac — first run: right-click → **Open** to bypass the Gatekeeper warning).
+4. The site opens automatically at **http://localhost**.
+
+This uses `docker-compose.yml`, which ships with local-only placeholder credentials
+(`***REMOVED***` / test accounts below) — nothing sensitive, safe to use out of the box.
 
 **Test logins:**
 
-| Role  | Email | Password |
-|-------|-------|----------|
-| Admin | admin@iated.org | ***REMOVED*** |
-| Intern | intern@iated.org | ***REMOVED*** |
+| Role   | Email             | Password           |
+|--------|-------------------|---------------------|
+| Admin  | admin@iated.org   | ***REMOVED***    |
+| Intern | intern@iated.org  | ***REMOVED***     |
 
-**When there's an update:** Open GitHub Desktop → click **Fetch origin** → **Pull origin** → double-click `start.bat` again.
+To stop: **Docker Desktop → Containers → Stop** next to `iated`, or `docker compose down`.
 
-**To stop manually:** Open Docker Desktop → Containers → click Stop next to `iated`.
+## Developer setup
 
----
+**Requirements:** Node 18+, Docker Desktop.
 
-## Developer workflow
+This repo has two Docker profiles:
 
-**Requirements:** Node 18+, Docker Desktop
+- **`docker-compose.yml`** — the reviewer flow above (backend + Postgres + nginx-served
+  frontend build). No `.env` needed.
+- **`.devcontainer/`** — a full VS Code Dev Container with hot-reload frontend, Superset,
+  and Redis. Requires a `.env` file:
 
-### Making changes
+  ```bash
+  cp .env.example .devcontainer/.env
+  # then edit .devcontainer/.env and fill in real values
+  ```
 
-```bash
-# Frontend changes — rebuild before committing
-cd frontend
-npm run build
-cd ..
-git add .
-git commit -m "your message"
-git push
-```
+Frontend changes need a rebuild before they show up in the Docker (non-devcontainer) flow:
 
 ```bash
-# Backend changes — no build needed, just commit
-git add backend/index.js
-git commit -m "your message"
-git push
-```
-
-### Project structure
-
-```
-backend/        Node.js API server
-frontend/       React app (Vite)
-  dist/         Built output — regenerate with: cd frontend && npm run build
-nginx.conf      Reverse proxy config (serves frontend, routes /api to backend)
-docker-compose.yml       Local testing
-docker-compose.prod.yml  Production server
-.env.prod.example        Template for production environment variables
-start.bat       One-click startup script for Windows
+cd frontend && npm run build && cd ..
 ```
 
 ### Environment variables
 
-For local testing: credentials are pre-filled in `docker-compose.yml` — no setup needed.
+| File | Used by | Notes |
+|------|---------|-------|
+| `.env.example` → `.devcontainer/.env` | VS Code Dev Container | Postgres, backend, and Superset credentials for local dev. |
+| `.env.prod.example` → `.env.prod` | `docker-compose.prod.yml` | Real deployment secrets — **set `ADMIN_SEED_PASSWORD`/`INTERN_SEED_PASSWORD`** here or the two test accounts above ship with their public README password. |
 
-For the production server: copy `.env.prod.example` to `.env.prod` and fill in the values before running `docker compose -f docker-compose.prod.yml up -d`.
+## Security notes
+
+- Sessions are server-side (DB-backed), passwords are bcrypt-hashed, and mutating requests
+  require a matching CSRF header/cookie pair.
+- The `admin@iated.org` / `intern@iated.org` test accounts above are seeded with fixed
+  passwords **by design**, for local review only — see `.env.prod.example` for how to
+  override them before any real deployment.
+- No secrets, `.env` files, or database contents are committed to this repo (see
+  `.gitignore`). Real deployments read all credentials from `.env.prod` (untracked).

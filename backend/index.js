@@ -123,7 +123,8 @@ async function initAuthTables() {
       )
     `);
     // Seed admin — also migrates legacy scrypt hashes (no $2b$ prefix) to bcrypt
-    const ADMIN_PASSWORD = '***REMOVED***';
+    // Override via env for real deployments; these defaults are the documented local test login (see README).
+    const ADMIN_PASSWORD = process.env.ADMIN_SEED_PASSWORD || '***REMOVED***';
     const adminRes = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', ['admin@iated.org']);
     if (adminRes.rows.length === 0) {
       const hash = await bcrypt.hash(ADMIN_PASSWORD, BCRYPT_ROUNDS);
@@ -136,7 +137,7 @@ async function initAuthTables() {
       console.log('✅ Migrated admin password to bcrypt');
     }
 
-    const INTERN_PASSWORD = '***REMOVED***';
+    const INTERN_PASSWORD = process.env.INTERN_SEED_PASSWORD || '***REMOVED***';
     const internRes = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', ['intern@iated.org']);
     if (internRes.rows.length === 0) {
       const hash = await bcrypt.hash(INTERN_PASSWORD, BCRYPT_ROUNDS);

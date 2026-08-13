@@ -51,8 +51,10 @@ services:
     # Overwrite the default container entry command to run our automation script on boot 👇
     command: ["/bin/sh", "-c", "chmod +x /app/init-superset.sh && /app/init-superset.sh && superset run -p 8088 -h 0.0.0.0 --with-threads"]
     environment:
-      - SUPERSET_SECRET_KEY=***REMOVED***
-      - SQLALCHEMY_DATABASE_URI=postgresql+psycopg2://iated:***REMOVED***@database:5432/iated
+      - SUPERSET_SECRET_KEY=${SUPERSET_SECRET_KEY:-dev_only_secret_key_change_for_prod}
+      - SQLALCHEMY_DATABASE_URI=postgresql+psycopg2://iated:${POSTGRES_PASSWORD}@database:5432/iated
+      - SUPERSET_ADMIN_EMAIL=${SUPERSET_ADMIN_EMAIL:-admin@dev.local}
+      - SUPERSET_ADMIN_PASSWORD=${SUPERSET_ADMIN_PASSWORD:-change_me_locally}
       - SUPERSET_CONFIG_PATH=/app/superset_home/superset_config.py
       - ENABLE_CORS=True
       - TALISMAN_ENABLED=False

@@ -14,8 +14,8 @@ if [ ! -f "$FLAG_FILE" ]; then
         --username admin \
         --firstname System \
         --lastname Administrator \
-        --email admin@dev.local \
-        --password ***REMOVED***
+        --email "${SUPERSET_ADMIN_EMAIL:-admin@dev.local}" \
+        --password "${SUPERSET_ADMIN_PASSWORD:?Set SUPERSET_ADMIN_PASSWORD in .env}"
 
     # 3. Lock in permission matrix
     superset init
