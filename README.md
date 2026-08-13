@@ -14,12 +14,14 @@ spreadsheet-driven workflow.
   structured form; admins approve or deny submissions before they land in the dataset.
 - **Codebook-driven fields** — dropdowns (attack type, weapon type, target type, region,
   country, etc.) are backed by editable codebook tables rather than hardcoded enums.
-- **Live analytics dashboard** — KPIs, maps, and charts (bar/line/pie/area) built with
-  Recharts, filterable by date, country, region, attack type, target type, and weapon type.
+- **Custom-built analytics dashboard** — KPIs, maps, and charts (bar/line/pie/area) built
+  in-house with Recharts, filterable by date, country, region, attack type, target type, and
+  weapon type. Started as an Apache Superset embed, then replaced with a purpose-built
+  dashboard for tighter control over layout and filtering (Superset remains wired up behind
+  a `/dashboard-v1` fallback route, unused in the main flow).
 - **Configurable dashboard layout** — admins can add, resize, recolor, and reorder dashboard
-  modules; the layout is persisted and served to every viewer.
-- **Embedded Superset dashboard** — an alternate, Superset-powered analytics view (guest-token
-  embedding) is wired in and can be swapped back in as the primary dashboard.
+  modules from an admin UI; the layout is persisted (`dashboard-config.json`) and served to
+  every viewer.
 - **Public vs. authenticated views** — a public read-only dashboard for external visibility,
   separate from the authenticated research/admin tooling.
 - **Session-based auth** — server-side sessions with bcrypt password hashing, CSRF
@@ -39,8 +41,9 @@ spreadsheet-driven workflow.
 ```
 
 nginx serves the built frontend and proxies `/api/*` to the backend; the backend is the
-only service that talks to Postgres. Apache Superset (dev-container profile only) sits
-alongside as an alternate analytics engine, embedded via guest tokens.
+only service that talks to Postgres. Analytics are rendered by the custom Recharts dashboard
+above, not by Apache Superset — Superset was the original approach and is still present in
+the dev-container profile as a legacy, unused fallback (`/dashboard-v1`).
 
 ```
 backend/            Node.js/Express API — auth, incident CRUD, codebooks, dashboard data
